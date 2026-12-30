@@ -34,6 +34,7 @@ src/
   logic/       decisions without the system: dates, search, languages, releases
 packaging/     service, menu entry, example settings, build, uninstall and release scripts
 docs/          architecture, licences, pictures
+website/       the page on GitHub Pages: plain HTML, CSS and JavaScript, nothing to build
 ```
 
 ## How a change travels
@@ -69,6 +70,9 @@ A click or a key becomes an `Act` → `State::act` returns `Effect`s → `App::c
 
 **A text:** write it in English in `tr("…")`. Translations are in `logic/lang/*.txt`; what is missing there stays English. A
 text that is no longer used leaves all of these files.
+
+**The website:** `python3 -m http.server -d website`, then look at it wide, at 375 pixels, and in the light theme. It loads nothing
+from other servers except the number of the newest release. A push to `main` that touches `website/` publishes it.
 
 **A release:** a section in `CHANGELOG.md`, then `packaging/release.sh X.Y.Z`. After a change of libraries, renew
 `docs/licenses/THIRD-PARTY.txt`.

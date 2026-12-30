@@ -12,7 +12,7 @@ For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in
 [![Checks](https://img.shields.io/github/actions/workflow/status/lucifer046/hyprisle/ci.yml?branch=main&label=checks)](https://github.com/lucifer046/hyprisle/actions/workflows/ci.yml)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-a7c080)](LICENSE)
 
-[Install](#install) · [Features](#features) · [Use](#use) · [Settings](#settings) · [Updates](#updates) · [Privacy](#privacy) · [Contribute](#contribute)
+**[Website](https://lucifer046.github.io/hyprisle/)** · [Install](#install) · [Features](#features) · [Use](#use) · [Settings](#settings) · [Updates](#updates) · [Privacy](#privacy) · [Contribute](#contribute)
 
 <img src="docs/images/hero.png" alt="The strip with the home panel open: player, timer, to-dos and calendar">
 

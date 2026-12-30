@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyprisle: a top bar that opens up</title>
+<meta name="description" content="A strip of glass pills in place of the Omarchy bar. Each pill grows into a panel. Free software for Hyprland, written in Rust.">
+<meta name="theme-color" content="#21272c">
+<link rel="canonical" href="https://lucifer046.github.io/hyprisle/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lucifer046.github.io/hyprisle/">
+<meta property="og:title" content="Hyprisle: a top bar that opens up">
+<meta property="og:description" content="A strip of glass pills in place of the Omarchy bar. Each pill grows into a panel.">
+<meta property="og:image" content="https://lucifer046.github.io/hyprisle/assets/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/adwaita-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+<script src="script.js" defer></script>
+</head>
+<body>
+
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5" opacity=".75"/><rect x="3" y="13" width="8" height="8" rx="2.5" opacity=".75"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M12 20.5 1.6 7.8a16.4 16.4 0 0 1 20.8 0z"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20.5 1.6 7.8a16.4 16.4 0 0 1 20.8 0z" opacity=".35"/><path d="m3.5 3 18 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-bluetooth" viewBox="0 0 24 24"><path d="m6.5 7.5 11 9L12 21V3l5.5 4.5-11 9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-sound-off" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/><path d="m16 9.5 5 5m0-5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M4.9 18A9 9 0 1 1 19.1 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="m10.3 14.3 6.2-6.8-4.1 8.2a1.5 1.5 0 1 1-2.1-1.4z"/></symbol>
+  <symbol id="i-battery" viewBox="0 0 24 24"><path d="M9.5 2h5v2H16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1.5zM8.5 6.5V10h7V6.5z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-glass" viewBox="0 0 24 24"><path d="M12 2.5s7 7.3 7 12a7 7 0 0 1-14 0c0-4.7 7-12 7-12z"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.8A9 9 0 1 1 9.2 3.5a7.5 7.5 0 0 0 11.3 11.3z"/></symbol>
+  <symbol id="i-quiet" viewBox="0 0 24 24"><path d="M12 2.5a6.2 6.2 0 0 0-6.2 6.2v4.8L4 16.5v1h16v-1l-1.8-3V8.7A6.2 6.2 0 0 0 12 2.5zM9.8 19a2.3 2.3 0 0 0 4.4 0z"/><path d="m3.5 3.5 17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5.5 12.5 4.3 4.3 8.7-9.3" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to the content</a>
+
+<!-- The strip. It is this page's navigation, and it behaves like the program. -->
+<header class="strip">
+  <div class="pod" data-pod="start" data-side="left">
+    <div class="rest">
+      <button class="opener icon-only" aria-expanded="false" aria-controls="panel-start" aria-label="Menu of this page"><svg class="i accent"><use href="#i-grid"/></svg></button>
+      <nav class="spaces" aria-label="Sections">
+        <a href="#top" aria-label="Start" aria-current="true">1</a>
+        <a href="#panels" aria-label="Panels">2</a>
+        <a href="#details" aria-label="Details">3</a>
+        <a href="#download" aria-label="Download">4</a>
+      </nav>
+    </div>
+    <div class="panel" id="panel-start" role="region" aria-label="Menu of this page" style="--w:264px">
+      <a class="row" href="#top">Start<kbd>1</kbd></a>
+      <a class="row" href="#panels">Panels<kbd>2</kbd></a>
+      <a class="row" href="#details">Details<kbd>3</kbd></a>
+      <a class="row" href="#download">Download<kbd>4</kbd></a>
+      <a class="row" href="https://github.com/lucifer046/hyprisle">Source code<svg class="i"><use href="#i-github"/></svg></a>
+    </div>
+  </div>
+
+  <div class="pod" data-pod="home" data-side="middle">
+    <div class="rest">
+      <button class="opener" aria-expanded="false" aria-controls="panel-home" aria-label="Home panel">
+        <span class="bars" hidden><i></i><i></i><i></i><i></i></span>
+        <svg class="i quiet-mark" hidden><use href="#i-quiet"/></svg>
+        <span class="now">Hyprisle</span>
+      </button>
+    </div>
+    <div class="panel" id="panel-home" role="region" aria-label="Home panel" style="--w:392px">
+      <div class="greeting"><div><strong class="hello">Good day</strong><span class="date"></span></div><time class="clock big"></time></div>
+      <div class="player">
+        <div class="cover" aria-hidden="true"></div>
+        <div class="track">
+          <strong>Clair de Lune</strong><span>Claude Debussy</span>
+          <div class="progress"><i></i></div>
+        </div>
+        <button class="round" id="play" aria-label="Play" aria-pressed="false"><svg class="i"><use href="#i-play"/></svg></button>
+      </div>
+      <div class="timer" role="group" aria-label="Timer">
+        <span class="left">Timer</span>
+        <button class="soft" data-minutes="5">5 min</button>
+        <button class="soft" data-minutes="10">10 min</button>
+        <button class="solid" data-minutes="25">Focus 25</button>
+      </div>
+      <ul class="todo" aria-label="To do">
+        <li><label><input type="checkbox" data-task="quick"><span>Try the quick settings</span></label></li>
+        <li><label><input type="checkbox" data-task="theme"><span>Change the theme</span></label></li>
+        <li><label><input type="checkbox" data-task="download"><span>Download Hyprisle</span></label></li>
+      </ul>
+      <form class="add"><input aria-label="Add a to-do" placeholder="Add a to-do" maxlength="60" autocomplete="off"></form>
+      <ol class="week" aria-label="This week"></ol>
+    </div>
+  </div>
+
+  <a class="pod link" href="https://github.com/lucifer046/hyprisle" aria-label="Hyprisle on GitHub"><svg class="i"><use href="#i-github"/></svg></a>
+
+  <div class="pod" data-pod="quick" data-side="right">
+    <div class="rest">
+      <button class="opener" aria-expanded="false" aria-controls="panel-quick" aria-label="Quick settings">
+        <svg class="i" id="pill-wifi"><use href="#i-wifi"/></svg>
+        <svg class="i wide" id="pill-sound"><use href="#i-sound"/></svg>
+        <svg class="i wide"><use href="#i-battery"/></svg>
+        <time class="clock"></time>
+      </button>
+    </div>
+    <div class="panel" id="panel-quick" role="region" aria-label="Quick settings" style="--w:384px">
+      <div class="tiles">
+        <button class="tile" data-toggle="wifi" aria-pressed="true"><span class="dot"><svg class="i"><use href="#i-wifi"/></svg></span><span><strong>Wi-Fi</strong><small>Lighthouse</small></span></button>
+        <button class="tile" data-toggle="bluetooth" aria-pressed="true"><span class="dot"><svg class="i"><use href="#i-bluetooth"/></svg></span><span><strong>Bluetooth</strong><small>Headphones</small></span></button>
+        <button class="tile" data-toggle="sound" aria-pressed="true"><span class="dot"><svg class="i"><use href="#i-sound"/></svg></span><span><strong>Sound</strong><small>Speakers</small></span></button>
+        <button class="tile" data-toggle="power" aria-pressed="false"><span class="dot"><svg class="i"><use href="#i-power"/></svg></span><span><strong>Power</strong><small>Balanced</small></span></button>
+      </div>
+      <label class="slider"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="brightness" min="20" max="100" value="100" aria-label="Brightness"><output>100%</output></label>
+      <label class="slider"><svg class="i"><use href="#i-glass"/></svg><input type="range" id="glass" min="20" max="100" value="66" aria-label="How solid the glass is"><output>66%</output></label>
+      <div class="small-tiles">
+        <button data-toggle="night" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg>Night light</button>
+        <button data-toggle="quiet" aria-pressed="false"><svg class="i"><use href="#i-quiet"/></svg>Quiet</button>
+        <button data-minutes="25"><svg class="i"><use href="#i-focus"/></svg>Focus</button>
+      </div>
+      <fieldset class="themes"><legend>Theme: <span id="theme-name">Everforest</span></legend></fieldset>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <section id="top" class="hero" data-name="Hyprisle">
+    <h1>A top bar that opens&nbsp;up.</h1>
+    <p class="lead">Hyprisle puts a strip of glass pills where the Omarchy bar was. Click a pill and it grows into the panel you need.</p>
+    <p class="actions"><a class="button" href="#download">Download</a><a class="button plain" href="https://github.com/lucifer046/hyprisle">Source code</a></p>
+    <p class="hint">The strip on this page works too. Open it and change the theme.</p>
+  </section>
+
+  <section id="panels" data-name="Panels">
+    <h2>Eight panels in one strip</h2>
+    <div class="show">
+      <div class="choose">
+        <div class="tabs" role="tablist" aria-label="Panels" aria-orientation="vertical"></div>
+        <p class="about" id="about" aria-live="polite"></p>
+      </div>
+      <div class="stage">
+        <div class="frame">
+          <figure id="p-home" data-size="383x601"><img src="assets/panels/home.webp" width="606" height="951" alt="The home panel with player, timer, to-dos and calendar"><figcaption data-label="Home">Player, timer, to-dos, notifications and calendar, behind the middle pill.</figcaption></figure>
+          <figure id="p-quick" data-size="383x457"><img src="assets/panels/quick.webp" width="766" height="914" loading="lazy" alt="Quick settings with tiles for Wi-Fi, Bluetooth, sound and power, and two sliders"><figcaption data-label="Quick settings">Network, sound, brightness, night light, screenshots and recording.</figcaption></figure>
+          <figure id="p-menu" data-size="691x509"><img src="assets/panels/menu.webp" width="1382" height="1018" loading="lazy" alt="A search that finds apps and entries of the Omarchy menu"><figcaption data-label="Menu and apps">Omarchy’s own menu and your apps, found with one search. <span class="keys"><kbd>Super</kbd> <kbd>Space</kbd></span></figcaption></figure>
+          <figure id="p-clipboard" data-size="759x547"><img src="assets/panels/clipboard.webp" width="1518" height="1094" loading="lazy" alt="The clipboard history with a large preview of a picture"><figcaption data-label="Clipboard">What you copied, with a closer look before you paste it. <span class="keys"><kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></span></figcaption></figure>
+          <figure id="p-windows" data-size="949x477"><img src="assets/panels/windows.webp" width="1898" height="954" loading="lazy" alt="Five open windows from different workspaces, one of them chosen"><figcaption data-label="Windows">Live windows from all workspaces. Type to filter, or press a number. <span class="keys"><kbd>Alt</kbd> <kbd>Tab</kbd></span></figcaption></figure>
+          <figure id="p-note" data-size="383x145"><img src="assets/panels/note.webp" width="766" height="290" loading="lazy" alt="A notification with buttons to reply and to mark it as read"><figcaption data-label="Notifications">They grow out of the middle pill. One shortcut does what the newest one offers. <span class="keys"><kbd>Super</kbd> <kbd>,</kbd></span></figcaption></figure>
+          <figure id="p-agents" data-size="399x559"><img src="assets/panels/agents.webp" width="798" height="1118" loading="lazy" alt="Coding agents with bars for how much of each subscription is used"><figcaption data-label="Coding agents">How much of each subscription you have used, and a button to start one.</figcaption></figure>
+          <figure id="p-settings" data-size="780x559"><img src="assets/panels/settings.webp" width="1560" height="1118" loading="lazy" alt="The settings, with pages for the look, the strip and updates"><figcaption data-label="Settings">Order the pills, change the glass and the motion. Every change applies at once.</figcaption></figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="details" data-name="Details">
+    <h2>It stays out of your way</h2>
+    <div class="split">
+      <div class="memory">
+        <dl>
+          <div style="--mb:110"><dt>After the start</dt><dd>110 MB</dd></div>
+          <div style="--mb:130"><dt>In use</dt><dd>130 MB</dd></div>
+          <div style="--mb:220"><dt>With a large panel open</dt><dd>up to 220 MB</dd></div>
+        </dl>
+        <p>This is about how much memory it takes, with graphics memory counted. While nothing on the strip changes, nothing is drawn.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>You can always go back</dt><dd>The Omarchy bar is hidden, never removed. If the installed Hyprisle stops or crashes, your bar, notifications, clipboard and menu come back by themselves.</dd></div>
+        <div><dt>It wears your theme</dt><dd>Colours come from your Omarchy theme and change with it. The blur is Hyprland’s own.</dd></div>
+        <div><dt>It keeps itself up to date</dt><dd>New versions are checked before they are used. If one does not stay up, the version before returns.</dd></div>
+        <div><dt>No account, no tracking</dt><dd>To-dos and notifications stay in your home folder. It goes online for the weather, song covers and updates.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="download" data-name="Download">
+    <div class="sheet">
+      <h2>Download</h2>
+      <p class="need">You need Omarchy 4 with Hyprland on a 64-bit Intel or AMD computer.</p>
+      <div class="ways">
+        <div>
+          <h3>Install it</h3>
+          <p>Paste this into a terminal. It builds Hyprisle, which takes a few minutes the first time, and starts it now and at every login. It asks before it installs missing packages.</p>
+          <div class="code"><pre><code>git clone https://github.com/lucifer046/hyprisle.git
+cd hyprisle
+./install.sh</code></pre><button class="copy">Copy</button></div>
+          <p class="fine">To remove it, run <code>packaging/uninstall.sh</code> in the same folder.</p>
+        </div>
+        <div id="ready">
+          <h3>Try it first</h3>
+          <p id="ready-text">Download the finished program and run it without installing anything.</p>
+          <p><a class="button" id="get" href="https://github.com/lucifer046/hyprisle/releases">Download the program</a></p>
+          <div id="ready-steps">
+            <div class="code"><pre><code>cd ~/Downloads
+chmod +x hyprisle-x86_64
+./hyprisle-x86_64</code></pre><button class="copy">Copy</button></div>
+            <p class="fine">End it with <code>./hyprisle-x86_64 quit</code> from a second terminal, so that your old bar comes back. If you closed it another way, <code>./hyprisle-x86_64 bar-back</code> does the same.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Inspired by <a href="https://github.com/fursonek/smooth">Smooth</a>, a shell for Windows 11 by fursonek and its contributors. Hyprisle began from its code and is a project of its own.</p>
+  <p class="links"><a href="https://github.com/lucifer046/hyprisle">Source code</a> <a href="https://github.com/lucifer046/hyprisle/issues">Report a problem</a> <a href="https://github.com/lucifer046/hyprisle/blob/main/CHANGELOG.md">What is new</a> <a href="https://github.com/lucifer046/hyprisle/blob/main/docs/licenses/README.md">Licences (GPL-3.0)</a></p>
+</footer>
+
+<div id="dim" aria-hidden="true"></div>
+<div id="warm" aria-hidden="true"></div>
+</body>
+</html>
