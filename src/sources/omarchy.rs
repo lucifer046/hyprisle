@@ -1,0 +1,494 @@
+//! What belongs to Omarchy: its bar, the widgets somebody has put there, its switches.
+use super::run::{self, words};
+use super::{thread, Msg, Post};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Sender};
+use std::time::Duration;
+
+/// Something that has a panel in Omarchy and no pill of its own here.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Extra {
+    pub id: String,
+    pub name: String,
+    pub glyph: char,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Switches {
+    pub quiet: bool,
+    pub night: bool,
+    pub awake: bool,
+    pub update: bool,
+    pub camera: bool,
+    pub reminders: u64,
+    /// Programs may become root, or somebody may log in, without a password.
+    pub sudo: bool,
+    pub login: bool,
+}
+
+fn home(rest: &str) -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(rest)
+}
+fn settings() -> Value {
+    let own = std::fs::read_to_string(home(".config/omarchy/shell.json")).ok();
+    let text = own.or_else(|| std::fs::read_to_string("/usr/share/omarchy/config/omarchy/shell.json").ok()).unwrap_or_default();
+    serde_json::from_str(&text).unwrap_or_default()
+}
+fn widgets(v: &Value) -> Vec<&Value> {
+    let l = &v["bar"]["layout"];
+    ["left", "centerBegin", "center", "centerEnd", "right", "tray"].iter().flat_map(|s| l[*s].as_array().into_iter().flatten()).collect()
+}
+fn id(w: &Value) -> &str {
+    w.as_str().or(w["id"].as_str()).unwrap_or("")
+}
+/// These are pills, or parts of one. A copy that somebody has made of one ends in the same word.
+const OURS: [&str; 20] = [
+    "menu",
+    "workspaces",
+    "active-window",
+    "indicators",
+    "clock",
+    "elsewhen",
+    "weather",
+    "system-update",
+    "tray",
+    "keyboard-layout",
+    "system-stats",
+    "bluetooth",
+    "network",
+    "audio",
+    "monitor",
+    "power",
+    "media",
+    "spacer",
+    "microphone",
+    "battery",
+];
+fn extras_of(v: &Value, name: impl Fn(&str) -> Option<String>) -> Vec<Extra> {
+    let kind = |i: &str| i.split_once('.').map_or(i, |x| x.1).to_string();
+    let rest = widgets(v).into_iter().map(id).filter(|i| !i.is_empty() && !OURS.contains(&kind(i).as_str()));
+    let glyph = |k: &str| match k {
+        "agents" => '\u{F167A}',
+        "camera" => '\u{F0567}',
+        "mv7plus" => '\u{F036C}',
+        "assistant" => '\u{F0674}',
+        "tailscale" => '\u{F0582}',
+        "dropbox" => '\u{F01E3}',
+        _ => '\u{F0431}',
+    };
+    rest.map(|i| Extra { id: i.into(), name: name(i).unwrap_or_else(|| crate::logic::i18n::capital(&kind(i).replace('-', " "))), glyph: glyph(&kind(i)) }).collect()
+}
+pub fn extras() -> Vec<Extra> {
+    let name = |i: &str| {
+        let t = std::fs::read_to_string(home(".config/omarchy/plugins").join(i).join("manifest.json")).ok()?;
+        let v: Value = serde_json::from_str(&t).ok()?;
+        v["barWidget"]["displayName"].as_str().or(v["name"].as_str()).map(String::from)
+    };
+    extras_of(&settings(), name)
+}
+/// The cities of its world clock, and how many minutes they are ahead of UTC right now.
+pub fn cities() -> Vec<(String, i64)> {
+    let v = settings();
+    let all = widgets(&v).into_iter().find(|w| id(w).ends_with(".elsewhen")).and_then(|w| w["cities"].as_array());
+    all.into_iter()
+        .flatten()
+        .filter_map(|c| {
+            let zone = c["zone"].as_str().filter(|z| z.chars().all(|c| c.is_ascii_alphanumeric() || "/_+-".contains(c)))?;
+            let o = std::process::Command::new("date").arg("+%z").env("TZ", zone).output().ok()?;
+            Some((c["name"].as_str()?.to_string(), ahead(String::from_utf8_lossy(&o.stdout).trim())?))
+        })
+        .collect()
+}
+/// `+0530` → 330
+fn ahead(t: &str) -> Option<i64> {
+    let (sign, n) = (if t.starts_with('-') { -1 } else { 1 }, t.get(1..5)?.parse::<i64>().ok()?);
+    Some(sign * (n / 100 * 60 + n % 100))
+}
+
+/// Open or close a panel of Omarchy.
+/// The agents that somebody has switched off in the settings of its widget.
+pub fn agents_off() -> Vec<String> {
+    agents_off_of(&settings())
+}
+fn agents_off_of(v: &Value) -> Vec<String> {
+    let all = widgets(v).into_iter().find(|w| id(w).ends_with(".agents")).and_then(|w| w["providers"].as_object());
+    all.into_iter().flatten().filter(|(_, p)| p["enabled"] == false).map(|(name, _)| name.clone()).collect()
+}
+pub fn panel(id: &str) {
+    run::go(words(&["omarchy-shell", "-q", "shell", "toggle", id, "{}"]));
+}
+pub fn menu(which: &str) {
+    run::go(words(&["omarchy-shell", "-q", "shell", "toggle", "omarchy.menu", &format!("{{\"menu\":\"{which}\"}}")]));
+}
+
+/// Written down while the bar of Omarchy is hidden because of us, so that one that somebody has hidden stays hidden. It is
+/// kept over a restart of the computer, because what Omarchy remembers is kept too.
+fn mark() -> PathBuf {
+    crate::config::state_dir().join("bar-hidden")
+}
+/// `high`: how much room our strip takes, so that the notifications and panels of Omarchy open below it.
+pub fn hide_bar(high: i32) {
+    let already = home(".local/state/omarchy/toggles/bar-off").exists();
+    if !run::exists("omarchy-toggle-bar") || (already && !mark().exists()) {
+        return;
+    }
+    let _ = std::fs::create_dir_all(crate::config::state_dir());
+    if std::fs::write(mark(), "").is_ok() {
+        run::ask(&["omarchy-toggle-bar", "on"]);
+        make_room(Some(high));
+    }
+}
+pub fn show_bar() {
+    if mark().exists() {
+        make_room(None);
+        run::ask(&["omarchy-toggle-bar", "off"]);
+        let _ = std::fs::remove_file(mark());
+    }
+}
+
+/// One of our plugins for the shell of Omarchy, in the place of its own. See the files in `plugin/` for why.
+pub struct Plugin {
+    pub id: &'static str,
+    file: &'static str,
+    about: &'static str,
+    code: &'static str,
+    /// How to ask whether it works.
+    ask: &'static [&'static str],
+    /// What stays with Omarchy without it.
+    what: &'static str,
+}
+pub const NOTES: Plugin = Plugin {
+    id: "hyprisle.notifications",
+    file: "Service.qml",
+    about: include_str!("plugins/notifications/manifest.json"),
+    code: include_str!("plugins/notifications/Service.qml"),
+    ask: &["omarchy-shell", "notifications", "probe"],
+    what: "notifications",
+};
+pub const CLIPS: Plugin = Plugin {
+    id: "hyprisle.clipboard",
+    file: "Clipboard.qml",
+    about: include_str!("plugins/clipboard/manifest.json"),
+    code: include_str!("plugins/clipboard/Clipboard.qml"),
+    ask: &["omarchy-shell", "shell", "call", "hyprisle.clipboard", "probe", ""],
+    what: "clipboard",
+};
+pub const MENU: Plugin = Plugin {
+    id: "hyprisle.menu",
+    file: "Menu.qml",
+    about: include_str!("plugins/menu/manifest.json"),
+    code: include_str!("plugins/menu/Menu.qml"),
+    ask: &["omarchy-shell", "shell", "call", "hyprisle.menu", "probe", ""],
+    what: "menu",
+};
+impl Plugin {
+    /// Its files. The shell remembers code by the name of its file, and what is in a folder, so a new version gets a new one.
+    fn files(&self) -> (String, [(String, String); 2]) {
+        let version = format!("{:08x}", self.code.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)));
+        let name = format!("v-{version}/{}", self.file);
+        let all = [(name.clone(), self.code.replace("@VERSION@", &version)), ("manifest.json".into(), self.about.replace(self.file, &name))];
+        (version, all)
+    }
+    fn dir(&self) -> PathBuf {
+        home(".config/omarchy/plugins").join(self.id)
+    }
+    fn on(&self, v: &Value) -> bool {
+        v["plugins"].as_array().is_some_and(|a| a.iter().any(|p| id(p) == self.id))
+    }
+    fn switch(&self, on: bool) -> bool {
+        run::ask(&["omarchy-shell", "shell", "setPluginEnabled", self.id, if on { "true" } else { "false" }]).is_some_and(|t| t.trim() == "ok")
+    }
+    /// Put it where the shell looks for it. The answer: whether something is new there.
+    fn install(&self) -> std::io::Result<bool> {
+        let (_, files) = self.files();
+        let mut new = false;
+        for (name, text) in &files {
+            let file = self.dir().join(name);
+            if !std::fs::read_to_string(&file).is_ok_and(|t| t == *text) {
+                std::fs::create_dir_all(file.parent().unwrap_or(&file))?;
+                std::fs::write(&file, text)?;
+                new = true;
+            }
+        }
+        for old in std::fs::read_dir(self.dir())?.flatten() {
+            let name = old.file_name().to_string_lossy().into_owned();
+            if name.starts_with("v-") && !files[0].0.starts_with(&name) {
+                // Nothing but this one file was ever put there.
+                let _ = std::fs::remove_file(old.path().join(self.file));
+                let _ = std::fs::remove_dir(old.path());
+            }
+        }
+        Ok(new)
+    }
+    /// From now on this comes to us. The shell may still be starting, so it can take a while.
+    fn take(&self, mut new: bool) -> bool {
+        let (version, _) = self.files();
+        let mut failed = 0;
+        for _ in 0..60 {
+            if new {
+                // The shell has to find the files first, and let go of the version before.
+                self.switch(false);
+                run::ask(&["omarchy-shell", "shell", "rescanPlugins"]);
+                std::thread::sleep(Duration::from_millis(400));
+            }
+            if self.switch(true) {
+                for _ in 0..25 {
+                    if run::ask(self.ask).is_some_and(|t| t.contains(&version)) {
+                        return true;
+                    }
+                    std::thread::sleep(Duration::from_millis(60));
+                }
+                // Something is wrong with it. Until it works Omarchy has to do this.
+                self.switch(false);
+                failed += 1;
+                if failed == 3 {
+                    break;
+                }
+            }
+            new = true;
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        eprintln!("hyprisle: our plugin does not run in the shell of Omarchy, so this stays with Omarchy: {}", self.what);
+        false
+    }
+}
+/// The notifications and the shortcuts for the clipboard and the menu come to us, as far as somebody wants that.
+pub fn take(notes: bool, clips: bool, menu: bool, post: &Post) {
+    if !run::exists("omarchy-shell") {
+        return;
+    }
+    let before = settings();
+    if ![NOTES, CLIPS, MENU].iter().any(|p| p.on(&before)) {
+        let _ = std::fs::create_dir_all(crate::config::state_dir());
+        let _ = std::fs::copy(home(".config/omarchy/shell.json"), crate::config::state_dir().join("shell.json.before"));
+    }
+    // All files first: the shell reads everything again when it finds something new.
+    let ready = |p: &Plugin, wanted: bool| match wanted.then(|| p.install()) {
+        Some(Err(e)) => {
+            eprintln!("hyprisle: {}: {e}", p.dir().display());
+            None
+        }
+        r => r.and_then(Result::ok),
+    };
+    let (first, second, third) = (ready(&NOTES, notes), ready(&CLIPS, clips), ready(&MENU, menu));
+    if let Some(new) = first {
+        let theirs = new || !NOTES.on(&before);
+        if NOTES.take(new) && theirs {
+            // Omarchy writes its cards down when it lets go.
+            std::thread::sleep(Duration::from_millis(300));
+            super::notes::cards(post);
+        }
+    }
+    if let Some(new) = second {
+        let ours = CLIPS.take(new);
+        let _ = post.send(Msg::Clips(super::clips::Told::Ours(ours)));
+    }
+    if let Some(new) = third {
+        let ours = MENU.take(new);
+        let _ = post.send(Msg::Menu(super::menu::Told::Ours(ours)));
+    }
+}
+/// What is ours or Omarchy's, by the names of the settings: one after the other, because each takes a moment.
+pub fn share(post: Post) -> Sender<(&'static str, bool, i32)> {
+    let (tx, rx) = channel::<(&'static str, bool, i32)>();
+    super::thread("share", move || {
+        for (what, ours, high) in rx {
+            let drop = |p: &Plugin| {
+                if p.on(&settings()) {
+                    p.switch(false);
+                }
+            };
+            match (what, ours) {
+                ("replace_bar", true) => hide_bar(high),
+                ("replace_bar", false) => show_bar(),
+                ("switcher", true) => super::alttab::take(&post),
+                ("switcher", false) => {
+                    super::alttab::give_back();
+                    let _ = post.send(Msg::AltTab(super::alttab::Who::Omarchy));
+                }
+                (_, true) => take(what == "notifications", what == "clipboard", what == "menu", &post),
+                ("notifications", false) => {
+                    super::notes::leave_cards();
+                    drop(&NOTES);
+                }
+                ("clipboard", false) => {
+                    drop(&CLIPS);
+                    let _ = post.send(Msg::Clips(super::clips::Told::Ours(false)));
+                }
+                ("menu", false) => {
+                    drop(&MENU);
+                    let _ = post.send(Msg::Menu(super::menu::Told::Ours(false)));
+                }
+                _ => {}
+            }
+        }
+    });
+    tx
+}
+/// Omarchy does all of it itself again. Without its shell there is nothing to do: should Hyprisle not come back, the plugins
+/// notice that by themselves.
+pub fn give_back() {
+    let now = settings();
+    for p in [MENU, CLIPS].iter().filter(|p| p.on(&now)) {
+        p.switch(false);
+    }
+    if NOTES.on(&now) {
+        super::notes::leave_cards();
+        NOTES.switch(false);
+    }
+}
+
+const FROM: &str = "# >>> hyprisle: the height of its strip, only while it runs";
+const TO: &str = "# <<< hyprisle";
+/// Omarchy keeps its notifications and panels as far from the edge as its bar is high, also while that is hidden.
+fn make_room(high: Option<i32>) {
+    let file = home(".config/omarchy/shell.toml");
+    let there = file.exists();
+    let Ok(old) = (if there { std::fs::read_to_string(&file) } else { Ok(String::new()) }) else { return };
+    let new = with_room(&old, high);
+    if new == old {
+        return;
+    }
+    if high.is_some() && there {
+        let _ = std::fs::write(crate::config::state_dir().join("shell.toml.before"), &old);
+    }
+    let done = if new.is_empty() { std::fs::remove_file(&file) } else { std::fs::write(&file, new) };
+    if let Err(e) = done {
+        eprintln!("hyprisle: {}: {e}", file.display());
+    }
+}
+/// The file with our lines in it, or without them.
+fn with_room(old: &str, high: Option<i32>) -> String {
+    let mut lines: Vec<&str> = vec![];
+    let mut ours = false;
+    // Only a part that is complete is ours to take out.
+    let whole = old.find(FROM).is_some_and(|i| old[i..].contains(TO));
+    for l in old.split_inclusive('\n') {
+        match l.trim() {
+            FROM if whole => ours = true,
+            TO if ours => ours = false,
+            _ if !ours => lines.push(l),
+            _ => {}
+        }
+    }
+    let Some(high) = high else { return lines.concat() };
+    let own = |l: &&str| l.trim_start().split('=').next().is_some_and(|k| k.trim() == "size-horizontal");
+    if lines.iter().any(own) {
+        // Somebody has decided this already.
+        return lines.concat();
+    }
+    // It grows with the size of the text, which is 12 as a rule.
+    let text = lines.iter().find_map(|l| l.trim().strip_prefix("base-size")?.trim().strip_prefix('=')?.trim().parse::<i32>().ok()).filter(|n| *n > 0).unwrap_or(12);
+    let line = format!("size-horizontal = {}\n", (high * 12 + text / 2) / text);
+    if lines.last().is_some_and(|l| !l.ends_with('\n')) {
+        // A last line without an end would run into ours, and could not be told apart later.
+        return lines.concat();
+    }
+    match lines.iter().position(|l| l.trim() == "[bar]") {
+        Some(i) => lines[..=i].concat() + &format!("{FROM}\n{line}{TO}\n") + &lines[i + 1..].concat(),
+        None => lines.concat() + &format!("{FROM}\n[bar]\n{line}{TO}\n"),
+    }
+}
+/// The widget of a kind that is on the bar: somebody may use a copy of the one that comes with Omarchy.
+pub fn widget(kind: &str) -> String {
+    let v = settings();
+    let found = widgets(&v).into_iter().map(id).find(|i| i.split_once('.').is_some_and(|x| x.1 == kind));
+    found.map_or_else(|| format!("omarchy.{kind}"), String::from)
+}
+
+pub fn switches(update: bool) -> Switches {
+    let quiet = run::ask(&["omarchy-shell", "-q", "notifications", "isDnd"]).is_some_and(|t| ["on", "true"].contains(&t.trim()));
+    let night = run::ask(&["omarchy-toggle-nightlight", "--status"]).and_then(|t| serde_json::from_str::<Value>(&t).ok()).is_some_and(|v| v["enabled"] == true);
+    let reminders = run::ask(&["omarchy-reminder", "show", "--json"]).and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["count"].as_u64()).unwrap_or(0);
+    let sudo = run::ask(&["omarchy-sudo-passwordless", "--active"]).is_some();
+    let login = run::ask(&["omarchy-setup-security-passwordless-login", "--active"]).is_some();
+    Switches { reminders, sudo, login, quiet, night, awake: home(".local/state/omarchy/indicators/stay-awake").exists(), update, camera: camera() }
+}
+/// Does a program of ours look through a camera?
+fn camera() -> bool {
+    let of = |p: PathBuf| std::fs::read_dir(p.join("fd")).into_iter().flatten().flatten().any(|f| std::fs::read_link(f.path()).is_ok_and(|l| l.to_string_lossy().starts_with("/dev/video")));
+    let calm = |p: &PathBuf| std::fs::read_to_string(p.join("comm")).is_ok_and(|c| ["wireplumber", "pipewire"].contains(&c.trim()));
+    let number = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit());
+    std::fs::read_dir("/proc").into_iter().flatten().flatten().filter(number).map(|e| e.path()).any(|p| !calm(&p) && of(p))
+}
+/// Look at the switches: now and then, when somebody asks, and when a camera is opened.
+pub fn watch(post: Post) -> std::sync::mpsc::Sender<()> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let wake = tx.clone();
+    thread("cameras", move || {
+        use inotify::{Inotify, WatchMask};
+        let Ok(mut i) = Inotify::init() else { return };
+        let mut any = false;
+        for e in std::fs::read_dir("/dev").into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("video")) {
+            any |= i.watches().add(e.path(), WatchMask::OPEN | WatchMask::CLOSE).is_ok();
+        }
+        let _ = i.watches().add(home(".local/state/omarchy/indicators"), WatchMask::CREATE | WatchMask::DELETE).map(|_| any = true);
+        let mut buffer = [0u8; 4096];
+        while any && i.read_events_blocking(&mut buffer).is_ok() {
+            std::thread::sleep(Duration::from_millis(400));
+            if wake.send(()).is_err() {
+                return;
+            }
+        }
+    });
+    thread("omarchy", move || {
+        let mut update = (std::time::Instant::now(), run::ask(&["omarchy-update-available"]).is_some());
+        let mut last = None;
+        loop {
+            if update.0.elapsed() > Duration::from_secs(6 * 3600) {
+                update = (std::time::Instant::now(), run::ask(&["omarchy-update-available"]).is_some());
+            }
+            let now = switches(update.1);
+            if last.as_ref() != Some(&now) {
+                last = Some(now.clone());
+                if post.send(Msg::Switches(now)).is_err() {
+                    return;
+                }
+            }
+            let _ = rx.recv_timeout(Duration::from_secs(5 * 60));
+            while rx.try_recv().is_ok() {}
+        }
+    });
+    tx
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn what_has_no_pill_keeps_its_panel() {
+        let v = json!({"bar": {"layout": {"left": ["omarchy.menu"], "right": [{"id": "me.audio"}, {"id": "some.assistant"}, {"id": "omarchy.agents"}, {"id": "x.my-thing"}, {}]}}});
+        let e = extras_of(&v, |i| (i == "some.assistant").then(|| "Helper".into()));
+        assert_eq!(e.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Helper", "Agents", "My thing"]);
+        assert!(extras_of(&json!(null), |_| None).is_empty());
+    }
+    #[test]
+    fn the_settings_of_omarchy_come_back_as_they_were() {
+        for old in ["", "[font]\nbase-size = 12\n", "[bar]\ntext = \"#fff\"\n\n[font]\nbase-size = 15\n"] {
+            let new = with_room(old, Some(51));
+            let v: toml::Table = toml::from_str(&new).unwrap();
+            let want = if old.contains("15") { 41 } else { 51 };
+            assert_eq!(v["bar"]["size-horizontal"].as_integer(), Some(want), "{new}");
+            assert_eq!(with_room(&new, Some(51)), new, "only once");
+            assert_eq!(with_room(&new, None), old);
+        }
+        for own in ["[bar]\nsize-horizontal = 30\n", "[font]\nbase-size = 12", &format!("{FROM}\n[font]\n")] {
+            assert!(with_room(own, None) == own && !with_room(own, Some(51)).contains(" = 51\n[font]"));
+        }
+        assert_eq!(with_room("[bar]\nsize-horizontal = 30\n", Some(51)), "[bar]\nsize-horizontal = 30\n");
+    }
+    #[test]
+    fn a_new_version_of_a_plugin_has_a_new_name() {
+        for (p, kind) in [(NOTES, "service"), (CLIPS, "overlay"), (MENU, "menu")] {
+            let (version, [code, about]) = p.files();
+            let v: Value = serde_json::from_str(&about.1).unwrap();
+            assert!(v["id"] == p.id && v["entryPoints"][kind] == code.0.as_str() && code.0 == format!("v-{version}/{}", p.file));
+            assert!(code.1.contains(&format!("\"{version}\"")) && !code.1.contains("@VERSION@"));
+        }
+    }
+    #[test]
+    fn zones() {
+        assert_eq!((ahead("+0530"), ahead("-0800"), ahead("")), (Some(330), Some(-480), None));
+    }
+}

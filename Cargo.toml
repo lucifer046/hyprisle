@@ -1,0 +1,54 @@
+[package]
+name = "hyprisle"
+description = "A strip of glass pills in place of the Omarchy top bar, for Hyprland"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+license = "GPL-3.0-only"
+authors = ["Hyprisle contributors"]
+repository = "https://github.com/lucifer046/hyprisle"
+readme = "README.md"
+keywords = ["hyprland", "omarchy", "wayland", "bar", "shell"]
+build = "packaging/build.rs"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+toml = "0.9"
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+# These features together are published ready to use; with others, Skia would be built from source for half an hour.
+skia-safe = { version = "0.159.0", default-features = false, features = ["binary-cache", "embed-icudtl", "gl", "pdf", "textlayout"] }
+zbus = "6.11.1"
+libpulse-binding = "2.30.1"
+libpulse-simple-binding = "2.29.0"
+udev = "0.9.3"
+inotify = "0.11.5"
+libc = "0.2.192"
+khronos-egl = { version = "6.0.0", default-features = false, features = ["dynamic", "1_5"] }
+wayland-egl = "0.32.11"
+wayland-backend = { version = "0.3.17", features = ["client_system"] }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
+wayland-client = "0.31.15"
+wayland-protocols-hyprland = { version = "1.2.0", features = ["client"] }
+futures-lite = "2.7.0"
+resvg = { version = "0.51.0", default-features = false }
+toml_edit = "0.25.22"
+
+[build-dependencies]
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+# Builds in seconds; for day-to-day work.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1
+strip = false
+incremental = true

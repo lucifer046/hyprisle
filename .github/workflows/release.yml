@@ -1,0 +1,63 @@
+# A tag like v0.2.0 becomes a release. Copies that run find it there and update themselves.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+env:
+  TAG: ${{ github.ref_name }}
+
+jobs:
+  # Everything that runs code of others, such as the build scripts of libraries, happens here and may only read.
+  build:
+    # Not the newest system: what is built here has to start on computers that are some months behind.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc g++ pkg-config curl libfreetype-dev libfontconfig-dev libegl-dev libgles-dev libgl-dev libpulse-dev libxkbcommon-dev libudev-dev libwayland-dev libdbus-1-dev fonts-inter
+      - run: rustup update stable --no-self-update && rustup default stable
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The tag, the program and the changelog agree
+        run: |
+          v="${TAG#v}"
+          grep -qx "version = \"$v\"" Cargo.toml
+          awk -v v="$v" '/^## /{on = ($2 == v)} on && !/^## /' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+        env:
+          # Where the program looks for the next version.
+          HYPRISLE_REPO: ${{ github.repository }}
+      - name: It says what it should
+        run: test "$(target/release/hyprisle --version)" = "Hyprisle ${TAG#v}"
+      - run: mkdir out && cp target/release/hyprisle out/hyprisle-x86_64 && cp notes.md docs/licenses/THIRD-PARTY.txt out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+          if-no-files-found: error
+
+  # Only this may write, and it runs nothing but the steps below.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      # Running copies look for the file with this name, and compare it with the sum GitHub keeps for it.
+      - run: gh release create "$TAG" out/hyprisle-x86_64 out/THIRD-PARTY.txt --verify-tag --title "Hyprisle ${TAG#v}" --notes-file out/notes.md

@@ -1,0 +1,21 @@
+name: Something does not work
+description: Tell us what happened
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What does `hyprisle status` say?
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: "`journalctl --user -u hyprisle -n 50`. Look through it before you send it."
+      render: text

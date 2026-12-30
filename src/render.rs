@@ -1,0 +1,325 @@
+//! `hyprisle --render FOLDER` draws every view to pictures, without a desktop. For trying out changes to the look.
+use crate::config::Config;
+use crate::draw::color::rgb;
+use crate::logic::date::Date;
+use crate::logic::store::{OwnEvent, Todo};
+use crate::panels::settings::Page;
+use crate::scene::Scene;
+use crate::sources::notes::{Button, Deed, Face, Note};
+use crate::sources::{apps, desk, devices, omarchy, tray, volume, weather};
+use crate::state::{Act, Cover, Level, Panel, State, Timer, Toast, Track};
+use skia_safe::{surfaces, EncodedImageFormat, Rect};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// A desktop where a lot goes on. Nothing in it is real.
+pub fn busy(st: &mut State) {
+    let w = |n: i64, class: &str, title: &str, workspace, recent| desk::Window { address: format!("0x{n}"), class: class.into(), title: title.into(), workspace, recent, ..Default::default() };
+    st.desk = desk::Desk {
+        windows: vec![
+            w(1, "org.gnome.Nautilus", "Pictures", 1, 1),
+            w(2, "google-chrome", "The Rust Book", 1, 0),
+            w(3, "foot", "~/projects", 2, 2),
+            w(4, "foot", "btop", 2, 3),
+            w(5, "obsidian", "Notes", 4, 4),
+        ],
+        workspace: 1,
+        active: "0x2".into(),
+        ..Default::default()
+    };
+    st.net = devices::Net { wifi: Some(("Lighthouse".into(), 4)), radio: Some(true), wired: false };
+    let d = |name: &str, kind: &str, connected, battery| devices::Device { path: format!("/{name}"), name: name.into(), kind: kind.into(), connected, battery };
+    st.bluetooth = devices::Bluetooth { on: Some(true), devices: vec![d("Headphones", "audio-headset", true, Some(80)), d("Mouse", "input-mouse", false, None)] };
+    st.power = devices::Power {
+        battery: Some(devices::Battery { percent: 78, plugged: false, charging: false, minutes: Some(312) }),
+        mode: "balanced".into(),
+        modes: ["power-saver", "balanced", "performance"].map(String::from).into(),
+    };
+    st.sound = volume::Sound {
+        volume: 0.62,
+        muted: false,
+        output: "a".into(),
+        outputs: vec![("a".into(), "Laptop Speakers".into()), ("bluez.b".into(), "Headphones".into())],
+        inputs: vec!["Microphone".into()],
+        listening: vec![],
+    };
+    st.light = Some(0.7);
+    st.weather = Some(weather::Weather {
+        place: "Lisbon".into(),
+        temp: 17,
+        feels: 16,
+        code: 116,
+        says: "Partly cloudy".into(),
+        wind: 11,
+        humidity: 58,
+        sunrise: 470,
+        sunset: 1040,
+        days: vec![("2026-12-24".into(), 9, 17, 116, 10), ("2026-12-25".into(), 8, 15, 296, 70), ("2026-12-26".into(), 6, 14, 113, 0)],
+        hours: vec![(12, 16, 116), (15, 17, 113), (18, 14, 113), (21, 12, 119), (24, 10, 296)],
+    });
+    st.cities = [("Tokyo", 540), ("London", 0), ("New York", -300)].map(|(n, a)| (n.to_string(), a)).into();
+    let e = |id: &str, name: &str, glyph| omarchy::Extra { id: id.into(), name: name.into(), glyph };
+    st.extras = vec![e("some.assistant", "Assistant", '\u{F0674}'), e("omarchy.agents", "Agents", '\u{F167A}')];
+    let l = |id, label: &str, separator| tray::Line { id, label: label.into(), on: id != 2, checked: id == 4, separator, depth: 0 };
+    st.menu = Some(("x".into(), vec![l(1, "Open", false), l(2, "Up to date", false), l(3, "", true), l(4, "Start at login", false), l(5, "Quit", false)]));
+    let n = |name: &str, strength, secure, known, used| devices::Network { name: name.into(), strength, secure, known, used };
+    st.networks = Some(vec![n("Lighthouse", 4, true, true, true), n("Harbour Guest", 3, false, false, false), n("Upstairs", 2, true, false, false)]);
+    let s = &mut st.stats;
+    s.lately = (0..60).map(|i| 0.28 + 0.16 * (i as f32 * 0.7).sin() * (i as f32 * 0.23).cos() + 0.08 * (i as f32 * 1.9).sin()).collect();
+    (s.cpu, s.used, s.total, s.heat) = (0.41, 7_730_941_133, 15_032_385_536, Some(52.0));
+    (s.gpu, s.gpu_heat, s.disk_free, s.disk_total) = (Some(0.18), Some(47.0), 317_827_579_904, 1_000_204_886_016);
+    (s.down, s.up) = (2_400_000.0, 81_000.0);
+}
+
+pub fn all(dir: &Path, cfg: &Config) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let day = Date::new(2026, 12, 24);
+    let cfg = &Config { margin: if cfg.margin < 0 { 5 } else { cfg.margin }, ..cfg.clone() };
+    let base = || State::new(cfg.clone(), crate::sources::theme::load(cfg.glass), day.at(10 * 60 + 24));
+    let now = Instant::now();
+    let music = |st: &mut State| {
+        st.play(Some(Track {
+            player: String::new(),
+            title: "Clair de Lune".into(),
+            artist: "Claude Debussy".into(),
+            art: String::new(),
+            playing: true,
+            position: 98.0,
+            duration: 301.0,
+            at: now,
+            can_next: true,
+            can_prev: true,
+            can_seek: true,
+        }));
+        st.cover = cover();
+    };
+    let full = |st: &mut State| {
+        music(st);
+        st.todos = [("Water the plants", false), ("Answer the letter", false), ("Buy oranges", true)].map(|(t, done)| Todo { text: t.into(), done, day }).into();
+        st.own = [("Lunch", 13 * 60), ("Train home", 17 * 60 + 40)].map(|(t, m)| OwnEvent { title: t.into(), start: day.at(m) }).into();
+        st.act(Act::Toggle);
+    };
+    let letters = |st: &mut State, open: bool| {
+        let icon = |st: &State, class: &str| Face { picture: None, icon: st.apps.get(class).and_then(|a| a.icon.clone()) };
+        let web = icon(st, "google-chrome");
+        let ann = Face { picture: cover().map(|c| c.image), icon: web.icon.clone() };
+        let files = icon(st, "org.gnome.Nautilus");
+        let reply = |label: &str| Button { label: label.into(), deed: Deed::Reply(label.into()) };
+        let at = st.now;
+        let n = |id: u32, name: &str, title: &str, body: &str, ago: i64| Note {
+            live: Some(id),
+            app: name.into(),
+            name: name.into(),
+            title: title.into(),
+            body: body.into(),
+            urgency: 1,
+            at: at - ago,
+            ..Default::default()
+        };
+        st.arrive(Note { glyph: Some('\u{F0083}'), urgency: 2, ..n(1, "Omarchy", "Battery is low", "12% left. Time to plug in.", 7500) }, Face::default());
+        st.arrive(n(2, "Files", "Copied", "214 pictures are on the stick now", 2900), files);
+        st.arrive(
+            Note {
+                code: "482913".into(),
+                buttons: vec![Button { label: "Copy 482913".into(), deed: Deed::Copy("482913".into()) }],
+                ..n(3, "Example", "Your sign-in code", "482913 is your code. Never tell it to anybody.", 1500)
+            },
+            web,
+        );
+        st.arrive(
+            Note {
+                opens: true,
+                buttons: vec![reply("Reply"), reply("Mark as read")],
+                ..n(
+                    4,
+                    "Letters",
+                    "Ann",
+                    "The train gets in at half past six. Shall we meet at the station, or do you want to go straight to the harbour? I have the tickets with me, and an umbrella for two.",
+                    20,
+                )
+            },
+            ann,
+        );
+        if open {
+            st.act(Act::Notes);
+        }
+    };
+    type Make<'a> = (&'a str, &'a dyn Fn(&mut State));
+    let views: [Make; 40] = [
+        ("strip", &|_| {}),
+        ("strip-music", &|st| music(st)),
+        ("strip-music-keys", &|st| {
+            music(st);
+            st.over = true;
+        }),
+        ("strip-timer", &|st| st.timer = Some(Timer::new(754, true))),
+        ("strip-ended", &|st| st.toast = Some(Toast { title: "Time is up".into(), body: "10m".into(), until: now + Duration::from_secs(60) })),
+        ("strip-next", &|st| st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 480 }]),
+        ("strip-volume", &|st| st.show_level(Level::Volume { value: 0.62, muted: false })),
+        ("note", &|st| letters(st, false)),
+        ("note-whole", &|st| {
+            letters(st, false);
+            st.over = true;
+        }),
+        ("note-warning", &|st| {
+            letters(st, false);
+            for _ in 0..3 {
+                let key = st.deck.front().map_or(0, |n| n.key);
+                st.act(Act::NoteAway(key));
+            }
+        }),
+        ("notes", &|st| {
+            music(st);
+            letters(st, true);
+        }),
+        ("notes-keys", &|st| {
+            letters(st, true);
+            st.deck.pick = Some(0);
+        }),
+        ("clipboard", &|st| {
+            crate::panels::clipboard::sample(st, small_picture());
+            st.choose_clip(2);
+        }),
+        ("clipboard-link", &|st| crate::panels::clipboard::sample(st, small_picture())),
+        ("clipboard-picture", &|st| {
+            crate::panels::clipboard::sample(st, small_picture());
+            st.choose_clip(1);
+            st.clips_told(crate::sources::clips::Told::Large("/x/1.png".into(), large_picture()));
+        }),
+        ("clipboard-search", &|st| {
+            crate::panels::clipboard::sample(st, small_picture());
+            st.drafts.entry(crate::state::Field::Clips).or_default().insert("harbour");
+            st.find_clips();
+        }),
+        ("clipboard-clear", &|st| {
+            crate::panels::clipboard::sample(st, small_picture());
+            st.act(Act::ClipsClear);
+        }),
+        ("menu", &|st| crate::panels::start::sample(st, crate::sources::menu::plain())),
+        ("menu-apps", &|st| {
+            crate::panels::start::sample(st, crate::sources::menu::plain());
+            st.act(Act::Pick("apps".into()));
+        }),
+        ("menu-below", &|st| {
+            crate::panels::start::sample(st, crate::sources::menu::plain());
+            st.act(Act::Pick("system".into()));
+        }),
+        ("menu-search", &|st| {
+            crate::panels::start::sample(st, crate::sources::menu::plain());
+            st.drafts.entry(crate::state::Field::Start).or_default().insert("no");
+            st.search_start();
+            st.start.step(0, 1);
+        }),
+        ("menu-uninstall", &|st| {
+            crate::panels::start::sample(st, crate::sources::menu::plain());
+            st.act(Act::AppAway("apps.Paint".into()));
+        }),
+        ("windows", &|st| {
+            // As on a screen of 1440 x 900.
+            st.room = 840.0;
+            st.act(Act::Open(Panel::Windows));
+        }),
+        ("windows-search", &|st| {
+            st.act(Act::Open(Panel::Windows));
+            st.drafts.entry(crate::state::Field::Wins).or_default().insert("foot");
+            st.find_wins();
+        }),
+        ("home", &|st| full(st)),
+        ("home-month", &|st| {
+            full(st);
+            st.month = true;
+        }),
+        ("quick", &|st| st.open = Some(Panel::Quick)),
+        ("wifi", &|st| st.open = Some(Panel::Wifi)),
+        ("bluetooth", &|st| st.open = Some(Panel::Bluetooth)),
+        ("sound", &|st| st.open = Some(Panel::Sound)),
+        ("weather", &|st| st.open = Some(Panel::Weather)),
+        ("system", &|st| st.open = Some(Panel::System)),
+        ("agents", &|st| {
+            st.act(Act::Open(Panel::Agents));
+            st.agents = crate::sources::agents::sample(st.now - st.ahead);
+        }),
+        ("settings", &|st| st.open = Some(Panel::Settings)),
+        ("settings-look", &|st| {
+            st.act(Act::Settings(Page::Look));
+        }),
+        ("settings-strip", &|st| {
+            st.act(Act::Settings(Page::Strip));
+            st.follow = true;
+        }),
+        ("settings-omarchy", &|st| {
+            st.act(Act::Settings(Page::Omarchy));
+        }),
+        ("settings-about", &|st| {
+            st.act(Act::Settings(Page::About));
+            let item = |t: &str| crate::logic::release::Note::Item(t.into());
+            let notes = vec![item("Panels open a little faster"), item("A calendar with more than one month")];
+            let version = crate::logic::release::Version(1, 0, 0);
+            st.update.release = Some(crate::logic::release::Release { version, notes, url: String::new(), size: 1, sum: String::new(), page: String::new() });
+        }),
+        ("settings-find", &|st| {
+            st.act(Act::Open(Panel::Settings));
+            st.act(Act::Field(crate::state::Field::Find));
+            st.drafts.entry(crate::state::Field::Find).or_default().insert("no");
+        }),
+        ("agents-none", &|st| st.open = Some(Panel::Agents)),
+    ];
+    let icons = {
+        let mut st = base();
+        busy(&mut st);
+        apps::sample(&st.programs().iter().map(|p| p.0).collect::<Vec<_>>())
+    };
+    const W: f32 = 1440.0;
+    for (name, make) in views {
+        let mut st = base();
+        busy(&mut st);
+        st.apps = icons.clone();
+        make(&mut st);
+        let mut s = Scene::new(st, 2.0, W, now);
+        s.shots = s.st.desk.windows.iter().zip(0..).filter_map(|(w, i)| Some((w.address.clone(), window(i)?))).collect();
+        s.levels = [0.7, 0.95, 0.5, 0.75, 0.35];
+        let h = s.targets().iter().map(|t| t.rect.bottom()).fold(0.0, f32::max) + 44.0;
+        let mut to = surfaces::raster_n32_premul(((W * 2.0) as i32, (h * 2.0) as i32)).ok_or_else(|| std::io::Error::other("no memory"))?;
+        let c = to.canvas();
+        // Something like a wallpaper, to judge the glass by.
+        c.draw_rect(Rect::from_wh(W * 2.0, h * 2.0), &crate::draw::paint::gradient(&[(0.0, rgb(0x5d7f78)), (0.5, rgb(0xa8a07c)), (1.0, rgb(0x3c4b55))], (0.0, 0.0), (W * 2.0, h * 2.0)));
+        c.scale((2.0, 2.0));
+        s.draw(c, now);
+        let png = to.image_snapshot().encode(None, EncodedImageFormat::PNG, None).ok_or_else(|| std::io::Error::other("cannot write PNG"))?;
+        std::fs::write(dir.join(format!("{name}.png")), png.as_bytes())?;
+    }
+    Ok(())
+}
+/// Something like a window: a bar, a column at the side and some lines.
+fn window(i: usize) -> Option<skia_safe::Image> {
+    let mut s = surfaces::raster_n32_premul((640, 375))?;
+    let c = s.canvas();
+    let (back, side, line) = [(0xf4f1ea, 0xe4dfd3, 0x9a9486), (0xffffff, 0xe9eef3, 0x8d99a6), (0x1e2326, 0x272e33, 0x7fbbb3), (0x1e2326, 0x2e383c, 0xdbbc7f), (0x262335, 0x322d48, 0xb7a8e0)][i % 5];
+    let ink = |c| crate::draw::paint::ink(rgb(c));
+    c.clear(crate::draw::paint::c4(rgb(back)));
+    c.draw_rect(Rect::from_wh(640.0, 34.0), &ink(side));
+    c.draw_rect(Rect::from_xywh(0.0, 34.0, if i % 2 == 0 { 130.0 } else { 0.0 }, 341.0), &ink(side));
+    for n in 0..11 {
+        let w = 180.0 + ((n * 97 + i * 53) % 260) as f32;
+        c.draw_rect(Rect::from_xywh(160.0, 62.0 + n as f32 * 27.0, w, 9.0), &ink(line));
+    }
+    Some(s.image_snapshot())
+}
+/// Something like a screenshot.
+pub fn large_picture() -> Option<skia_safe::Image> {
+    let mut s = surfaces::raster_n32_premul((640, 400))?;
+    let c = s.canvas();
+    c.draw_rect(Rect::from_wh(640.0, 400.0), &crate::draw::paint::gradient(&[(0.0, rgb(0x24486b)), (1.0, rgb(0xd98e6b))], (0.0, 0.0), (0.0, 400.0)));
+    c.draw_circle((455.0, 210.0), 58.0, &crate::draw::paint::ink(rgb(0xffe0b0)));
+    c.draw_rect(Rect::from_xywh(0.0, 300.0, 640.0, 100.0), &crate::draw::paint::ink(rgb(0x1b2c3a)));
+    Some(s.image_snapshot())
+}
+fn small_picture() -> skia_safe::Image {
+    large_picture().and_then(|i| apps::square(&i)).expect("a small picture")
+}
+fn cover() -> Option<Cover> {
+    let mut s = surfaces::raster_n32_premul((256, 256))?;
+    s.canvas().draw_rect(Rect::from_wh(256.0, 256.0), &crate::draw::paint::gradient(&[(0.0, rgb(0xf2a65a)), (1.0, rgb(0x772f1a))], (0.0, 0.0), (256.0, 256.0)));
+    s.canvas().draw_circle((168.0, 92.0), 46.0, &crate::draw::paint::ink(rgb(0xfff1d0)));
+    Some(Cover { image: s.image_snapshot(), color: Some(rgb(0xf2a65a)) })
+}

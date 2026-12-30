@@ -1,0 +1,157 @@
+<div align="center">
+
+<img src="packaging/hyprisle.svg" width="96" alt="">
+
+# Hyprisle
+
+**A strip of glass pills in place of your top bar. Each pill grows into whatever you need.**
+
+For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in Rust, drawn on the graphics chip.
+
+[![Release](https://img.shields.io/github/v/release/lucifer046/hyprisle?color=7fbbb3&label=release)](https://github.com/lucifer046/hyprisle/releases/latest)
+[![Checks](https://img.shields.io/github/actions/workflow/status/lucifer046/hyprisle/ci.yml?branch=main&label=checks)](https://github.com/lucifer046/hyprisle/actions/workflows/ci.yml)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-a7c080)](LICENSE)
+
+[Install](#install) · [Features](#features) · [Use](#use) · [Settings](#settings) · [Updates](#updates) · [Privacy](#privacy) · [Contribute](#contribute)
+
+<img src="docs/images/hero.png" alt="The strip with the home panel open: player, timer, to-dos and calendar">
+
+</div>
+
+## Features
+
+| | |
+|---|---|
+| **Springs, not slides.** Pills grow into panels, make room for each other, and can be interrupted at any moment. | **Your theme.** Colours come from your Omarchy theme and change with it. The blur is Hyprland's own. |
+| **Everything the bar had.** Workspaces, apps, tray, network, Bluetooth, sound, battery, weather, world clocks, updates. | **More than a bar.** Notifications, clipboard history, app menu and Alt+Tab with live windows. |
+| **Quiet.** While nothing changes, nothing is drawn. | **Safe to try.** If it stops or crashes, everything of Omarchy comes back by itself. |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/quick.png" alt="Quick settings"><br><sub><b>Quick settings</b></sub></td>
+<td width="50%"><img src="docs/images/agents.png" alt="Coding agents"><br><sub><b>Coding agents</b>: what is left of each subscription</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/menu-search.png" alt="Menu and apps"><br><sub><b>Menu and apps</b>, searched together</sub></td>
+<td><img src="docs/images/clipboard-picture.png" alt="Clipboard"><br><sub><b>Clipboard</b> with a closer look</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/note.png" alt="A notification"><br><sub><b>Notifications</b> grow out of the middle pill</sub></td>
+<td><img src="docs/images/settings.png" alt="Settings"><br><sub><b>Settings</b>: every change applies at once</sub></td>
+</tr>
+<tr><td colspan="2"><img src="docs/images/windows.png" alt="Alt+Tab"><br><sub><b>Alt+Tab</b> with live windows from all workspaces</sub></td></tr>
+</table>
+
+## Install
+
+You need Omarchy 4 with Hyprland on x86_64. (It should build on ARM too, but nobody has tried it yet.)
+
+```bash
+git clone https://github.com/lucifer046/hyprisle.git
+cd hyprisle
+./install.sh
+```
+
+This builds Hyprisle, puts it in `~/.local/bin`, and starts it now and at every login. It asks before it installs missing
+packages. The Omarchy bar is only hidden, never removed.
+
+<details>
+<summary>What it changes, and how to remove it</summary>
+
+- A user service, `hyprisle.service`, and a menu entry, "Hyprisle Settings".
+- Four marked lines in `~/.config/omarchy/shell.toml` while it runs, so that Omarchy's panels open below the strip.
+- Three small plugins in `~/.config/omarchy/plugins`, switched on in `shell.json` while it runs. They hand the notifications,
+  the clipboard and the menu to Hyprisle. A copy of the file from before is in `~/.local/state/hyprisle`.
+
+To remove it and get the old bar back:
+
+```bash
+packaging/uninstall.sh
+```
+
+Your to-dos and settings stay, unless you add `--purge`.
+
+</details>
+
+## Use
+
+| Pill | Shows | Click |
+|---|---|---|
+| Start | workspaces | Omarchy's menu and your apps; a number goes to that workspace |
+| Apps | what is open | goes to the window; the middle button closes it |
+| Processor, memory | how busy the computer is | graphics, disk, temperature, network |
+| Middle | notifications, volume, timer, music, next event, or the window in use | home panel: player, timer, to-dos, notifications, calendar |
+| Extras | tray, coding agents | that menu or panel |
+| Status | weather, network, sound, battery, time | weather, quick settings, home |
+
+| Shortcut | |
+|---|---|
+| `Super` + `Space` | menu and apps |
+| `Super` + `Ctrl` + `V` | clipboard: `Enter` pastes, `Shift` + `Enter` copies, `Del` deletes |
+| `Alt` + `Tab` | windows: type to filter, a number to jump, `Esc` to stay |
+| `Super` + `,` | does what the newest notification offers |
+
+From a terminal or your own shortcuts:
+
+```
+hyprisle toggle          open the home panel, or close it
+hyprisle open quick      also: wifi, bluetooth, sound, weather, system, agents,
+                         notifications, clipboard, menu, windows, settings
+hyprisle timer 25        also: 1h 30m, 90s, stop, pause
+hyprisle set glass 0.5   change a setting
+hyprisle status          what it shows, and how much memory it takes
+hyprisle update          look for a new version and install it
+```
+
+## Settings
+
+The gear in the quick settings opens them, and so does "Hyprisle Settings" among your apps. `Ctrl` + `F` finds a setting.
+Order the pills, change the glass, the font and the motion, or give single parts back to Omarchy.
+
+They are kept in `~/.config/hyprisle/config.toml`. The panel changes only the line in question, so your own notes stay.
+[config.example.toml](packaging/config.example.toml) explains all of them.
+
+## Updates
+
+Hyprisle looks for a new [release](https://github.com/lucifer046/hyprisle/releases) every few hours and installs it when no
+panel is open. It checks the file against GitHub's checksum and starts it once before using it. If a new version does not stay
+up, the one before comes back. In the settings you can choose to be told only, or switch it off.
+
+## Good to know
+
+- It is on one screen. With several, Hyprland chooses which.
+- New Wi-Fi passwords, pairing, and the volume of single programs open Omarchy's own panels.
+- Volume and brightness show twice, because Omarchy has its own display. Switch ours off under "Middle pill".
+- Memory, with graphics memory counted: about 110 MB after the start, 130 MB in use, up to 220 MB with a large panel open.
+- It speaks the language of your desktop as far as it can; newer texts are still in English.
+
+## Privacy
+
+There is no account and no tracking. Everything stays in your home folder: to-dos and events in `~/.local/share/hyprisle`,
+notifications of the last day in `~/.local/state/hyprisle`. Sign-in codes are never written down.
+
+It uses the internet for three things: the weather (wttr.in, with the place set in Omarchy, or the one that belongs to your
+address on the internet), covers of songs if your player names a web address, and new versions from GitHub. To make the bars
+dance it listens to what your speakers play, never to the microphone.
+
+## Contribute
+
+```bash
+cargo test                                # all tests
+cargo run --profile fast -- --render out  # draw every view to pictures, without a desktop
+```
+
+[AGENTS.md](AGENTS.md) has the rules and the way around the code, for people and for coding agents.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how it works and why. Bugs and ideas are welcome in the
+[issues](https://github.com/lucifer046/hyprisle/issues).
+
+## Inspired by Smooth
+
+The look and the movement are inspired by [Smooth](https://github.com/fursonek/smooth), a shell for Windows 11 by
+[fursonek](https://github.com/fursonek) and its contributors. Hyprisle began from its code and was reworked for Linux and
+Hyprland. It is a project of its own and not made or endorsed by them. Thank you!
+
+## Licence
+
+Hyprisle is free software under the [GNU General Public License 3.0](LICENSE), as Smooth is.
+[docs/licenses](docs/licenses/README.md) lists where each part comes from, with the licences of all libraries in the program.

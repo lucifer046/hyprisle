@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "hyprisle.menu",
+  "name": "Menu in Hyprisle",
+  "version": "1.0.0",
+  "author": "Hyprisle",
+  "description": "Opens the menu of Omarchy in Hyprisle. Hyprisle switches this on and off by itself.",
+  "kinds": [
+    "menu"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "menu": "Menu.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.menu"
+  }
+}

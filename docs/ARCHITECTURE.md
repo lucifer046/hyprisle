@@ -1,0 +1,96 @@
+# How Hyprisle works
+
+## Goals
+
+- Everything the Omarchy bar could do, with panels that grow out of the pills.
+- Omarchy can be put back with one command, and comes back by itself after a crash.
+- No battery is used while nothing moves.
+
+It has failed, even if it runs, when something shows twice without a way to switch it off, when a crash leaves you without a
+bar, or when an update of Omarchy breaks it silently.
+
+## Decisions
+
+| Question | Decision | Why |
+|---|---|---|
+| Drawing | Our own engine on Skia | Every frame is ours. GTK and Iced fight shapes that stretch and melt into each other. |
+| Blur | Hyprland's | It is behind the pixels we draw, and costs us nothing. |
+| The Omarchy bar | Hidden, not removed | Its panels and shortcuts live in it and keep working. Showing it again cannot fail halfway. |
+| Desktop | Hyprland only | Live windows, global shortcuts and the focus rules need its own protocols. |
+| One crate | No library parts | The compiler finds everything that is no longer used. |
+
+## The surface
+
+One layer surface at the top, as wide as the screen and as deep as the largest panel. Hyprland stretches a layer while its size
+changes, so it never does; it is a single clear pixel. What is drawn is on a subsurface that is only as high as the strip and
+gets tall while a panel is open. That saves about 40 MB. The input region and the blurred region follow the glass
+(`ext-background-effect`).
+
+## The strip
+
+`layout` in `scene.rs` decides where every pill goes. A panel stands where its pill was, as far as the screen allows, and the
+others move only as far as they have to. If there is not enough room, everything is measured again in a shorter form. The gap is
+Hyprland's `gaps_out`, read at the start and whenever Hyprland has read its files again.
+
+## Glass
+
+Five numbers (x, y, width, height, corner radius) on springs. Shadow, tint, content and rim are all drawn from them, so no part
+lags behind another. Views are painted once into a picture and moved as such.
+
+## Threads
+
+The loop owns all state. Each source has a thread that sleeps until something is reported and answers with a message.
+
+## In place of Omarchy
+
+After the first frame the bar is hidden with `omarchy-toggle-bar`, and a file notes that it was us. `hyprisle bar-back` undoes
+everything; systemd runs it (`ExecStopPost`) however the program has ended. A bar that you have hidden yourself stays hidden.
+
+Three plugins in `sources/plugins` run inside of the Omarchy shell. Each counts as a copy of one of Omarchy's own, so the shell
+switches one off when the other is on, while everything runs.
+
+- **Notifications.** The shell never lets go of `org.freedesktop.Notifications`, so the plugin hands them on, one line of JSON for
+  each event through `$XDG_RUNTIME_DIR/hyprisle-notes.sock`. If we are gone for 25 seconds it switches itself off. What Omarchy
+  decided stays: how long one is shown, what may pass while it is quiet, which commands are refused.
+- **Clipboard.** Omarchy's code goes on recording; only its window is replaced. One history, one writer. If we do not answer
+  within 0.7 seconds, Omarchy's window opens.
+- **Menu.** We read Omarchy's menu file and name an entry; Omarchy runs it. Questions that tools ask stay in Omarchy's window.
+
+What is shared goes through one thread (`omarchy::share`), one after the other, because quick clicks would overtake each other.
+
+## Alt+Tab
+
+Hyprland's socket says which windows there are, its global shortcuts bring the keys, and `hyprland-toplevel-export-v1` paints a
+window into graphics memory that we share. A shader makes it small there; no pixel passes through the processor. One window after
+the other, so one large picture is enough for all.
+
+The shortcuts are exchanged in the running Hyprland (`alttab.rs`); no file is changed. The keys come to us from the first press,
+although there is something to see only after 90 ms, because letting go of Alt has to be seen.
+
+## Memory of the graphics driver
+
+The driver keeps what was given back. Some seconds after a panel was closed the graphics context is made anew, which takes 30 ms
+and cannot be seen, because the strip stays on the screen as it is.
+
+## Settings
+
+`Act::Set(name, value)` changes the entry with that name by way of TOML, so a value that makes no sense changes nothing.
+`App::obey` then does what it means outside of the picture. `config::keep` changes one value in the file with `toml_edit` and
+leaves notes, order and links alone. A file that could not be read is kept as `config.toml.unreadable`.
+
+## Updates
+
+1. Ask GitHub for the newest release 45 seconds after the start and every 8 hours. The repository is built in (`HYPRISLE_REPO`).
+2. Fetch the file, only over HTTPS and only up to 64 MB. Compare size and SHA-256 with what GitHub says.
+3. Start it with `--version`. It has to give the right answer.
+4. Keep a copy of the running version, note that a new one is being tried, and put it in place in one step.
+5. When no panel is open, the process becomes the new version with `exec`. For systemd nothing has ended, so Omarchy's bar does not
+   flash up.
+6. After 36 seconds it has proved itself. If it starts for the third time before that, the version before takes over, and the
+   other one is only offered from then on.
+
+The checksum comes from the same place as the file. It protects against damage on the way, not against somebody who can publish
+releases in the repository.
+
+`release.yml` builds on Ubuntu 24.04, because a program built on the newest Arch does not start where the C library is older. The
+job that runs code of others can only read; the one that publishes runs nothing else.

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "hyprisle.notifications",
+  "name": "Notifications in Hyprisle",
+  "version": "1.0.0",
+  "author": "Hyprisle",
+  "description": "Hands the notifications to Hyprisle, which shows them in its strip. Hyprisle switches this on and off by itself.",
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml"
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.notifications"
+  }
+}

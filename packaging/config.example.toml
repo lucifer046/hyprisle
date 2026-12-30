@@ -1,0 +1,54 @@
+# Settings of Hyprisle. Copy this to ~/.config/hyprisle/config.toml and keep only the lines you change.
+# Most of it is also in the settings panel (the gear in the quick settings), which writes to the same file and needs no restart.
+# After a change by hand: systemctl --user restart hyprisle
+
+# How it moves: "springy" or "calm"; "relaxed", "normal" or "snappy".
+style = "springy"
+speed = "normal"
+# false: no movement at all.
+animations = true
+
+# How much body the glass has, from 0.3 (clear) to 0.95 (almost solid).
+glass = 0.72
+# A font family. Empty: the best one that is installed.
+font = ""
+
+h24 = true
+# "monday", "sunday" or "saturday".
+week_starts = "monday"
+
+# The pills, from left to right. Leave one out and it is gone. "pill" is always there.
+order = ["start", "apps", "cpu", "memory", "pill", "extras", "status"]
+# Hide Omarchy's bar while Hyprisle runs. It comes back when Hyprisle ends, also after a crash.
+replace_bar = true
+# Show notifications in the middle pill while Hyprisle runs, and keep them for a day. false: Omarchy shows them.
+notifications = true
+# Open the clipboard history in the middle pill. false: Omarchy opens its own window.
+clipboard = true
+# Open Omarchy's menu and the apps in the first pill. false: Omarchy opens its own window.
+menu = true
+# Alt+Tab shows live pictures of all windows in the middle pill. false: it goes to the next window, as in Omarchy.
+switcher = true
+# So many workspaces are always shown.
+workspaces = 5
+# The middle pill shows the title of the window in use when there is nothing else to say.
+title = true
+fahrenheit = false
+
+# Keep windows from going under the pills, and how far the pills are from the edge of the screen.
+# -1: as far as Hyprland keeps windows from it, so the space is the same on all sides.
+reserve = true
+margin = -1
+
+# What the pill shows. Omarchy has its own display for volume and brightness; set these to false if two are too many.
+volume = true
+brightness = true
+wave = true
+
+focus_minutes = 25
+timers = [5, 10]
+# A sound when a timer ends.
+sound = true
+
+# New versions from GitHub: "install" puts them in place by itself, "tell" only says so, "off" never asks.
+updates = "install"
