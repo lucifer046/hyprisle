@@ -88,7 +88,7 @@ packages() {
 }
 
 put_in_place() {
-  local bin=$HOME/.local/bin config=${XDG_CONFIG_HOME:-$HOME/.config} data=${XDG_DATA_HOME:-$HOME/.local/share} state
+  local bin=$HOME/.local/bin config=${XDG_CONFIG_HOME:-$HOME/.config} data=${XDG_DATA_HOME:-$HOME/.local/share}
   # Tried out beside the one that may be running, which is only then replaced.
   install -Dm755 "$program" "$bin/.hyprisle-new"
   if ! "$bin/.hyprisle-new" --version >/dev/null; then
@@ -110,10 +110,10 @@ put_in_place() {
   systemctl --user enable --quiet hyprisle
   systemctl --user restart hyprisle
   for _ in {1..20}; do
-    if state=$("$bin/hyprisle" status 2>/dev/null); then
+    if "$bin/hyprisle" status >/dev/null 2>&1; then
       say "Hyprisle runs in place of the Omarchy bar, and will start by itself when you log in."
       say "The old bar, notifications, clipboard, menu and Alt+Tab come back when it stops: systemctl --user stop hyprisle"
-      sed 's/^/   /' <<<"$state"
+      say "Click a pill to open it. The settings are among your apps, as Hyprisle Settings."
       [[ :$PATH: == *":$bin:"* ]] || say "$bin is not in your PATH, so the command is $bin/hyprisle"
       return
     fi
