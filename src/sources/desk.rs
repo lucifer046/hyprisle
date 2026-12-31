@@ -195,6 +195,10 @@ fn follow(post: &Post) -> Option<()> {
                     if what == "configreloaded" {
                         post.send(Msg::Reloaded).ok()?;
                     }
+                    if what == "openlayer" && more == super::omarchy::BAR {
+                        // The shell of Omarchy has started, maybe not for the first time.
+                        super::omarchy::keep_hidden();
+                    }
                     if what == "screencast" {
                         cast = more.starts_with('1');
                     }

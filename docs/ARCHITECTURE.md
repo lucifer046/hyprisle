@@ -46,6 +46,11 @@ The loop owns all state. Each source has a thread that sleeps until something is
 After the first frame the bar is hidden with `omarchy-toggle-bar`, and a file notes that it was us. `hyprisle bar-back` undoes
 everything; systemd runs it (`ExecStopPost`) however the program has ended. A bar that you have hidden yourself stays hidden.
 
+A hidden bar stands just above the screen and asks for no room there. When its height changes while it is hidden, it asks for room
+again. If our strip was there first, as after a login, Hyprland then puts the bar below that room, which is exactly on the strip.
+So its height is set before it is hidden, and `keep_hidden` looks where it is for eight seconds after the shell has started or its
+settings have changed, and hides it once more if it can be seen.
+
 Three plugins in `sources/plugins` run inside of the Omarchy shell. Each counts as a copy of one of Omarchy's own, so the shell
 switches one off when the other is on, while everything runs.
 

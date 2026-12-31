@@ -3,7 +3,9 @@ use super::run::{self, words};
 use super::{thread, Msg, Post};
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Something that has a panel in Omarchy and no pill of its own here.
@@ -126,25 +128,83 @@ pub fn menu(which: &str) {
 fn mark() -> PathBuf {
     crate::config::state_dir().join("bar-hidden")
 }
+fn off() -> PathBuf {
+    home(".local/state/omarchy/toggles/bar-off")
+}
+/// Hiding and showing takes several steps, and more than one thread asks for it.
+fn alone() -> MutexGuard<'static, ()> {
+    static BAR: Mutex<()> = Mutex::new(());
+    BAR.lock().unwrap_or_else(|e| e.into_inner())
+}
 /// `high`: how much room our strip takes, so that the notifications and panels of Omarchy open below it.
 pub fn hide_bar(high: i32) {
-    let already = home(".local/state/omarchy/toggles/bar-off").exists();
-    if !run::exists("omarchy-toggle-bar") || (already && !mark().exists()) {
+    let _alone = alone();
+    if !run::exists("omarchy-toggle-bar") || (off().exists() && !mark().exists()) {
         return;
     }
     let _ = std::fs::create_dir_all(crate::config::state_dir());
     if std::fs::write(mark(), "").is_ok() {
-        run::ask(&["omarchy-toggle-bar", "on"]);
+        // The height comes first: see `keep_hidden`.
         make_room(Some(high));
+        run::ask(&["omarchy-toggle-bar", "on"]);
+        keep_hidden();
     }
 }
 pub fn show_bar() {
+    let _alone = alone();
     if mark().exists() {
         make_room(None);
         run::ask(&["omarchy-toggle-bar", "off"]);
         let _ = std::fs::remove_file(mark());
     }
 }
+/// Omarchy hides its bar by moving it up by its own height. When its height changes after that, it asks for room at the edge again,
+/// and if our strip was there first, as after a login, Hyprland puts it below the room of our strip: back on the screen, on top of
+/// us. So look for a while after everything that can change it. Hiding it once more puts it right.
+pub fn keep_hidden() {
+    static LAST: AtomicU32 = AtomicU32::new(0);
+    if !mark().exists() {
+        return;
+    }
+    let me = LAST.fetch_add(1, Ordering::Relaxed) + 1;
+    thread("bar", move || {
+        // The shell may still be starting, and it takes a moment until it has read its settings.
+        for wait in [400, 600, 1000, 2000, 4000] {
+            std::thread::sleep(Duration::from_millis(wait));
+            let _alone = alone();
+            // Somebody else looks now, or the bar may be seen again.
+            if LAST.load(Ordering::Relaxed) != me || !mark().exists() || !off().exists() {
+                return;
+            }
+            let get = |what: &str| super::desk::ask(what).and_then(|t| serde_json::from_str::<Value>(&t).ok()).unwrap_or_default();
+            if in_sight(&get("j/layers"), &get("j/monitors")) {
+                run::ask(&["omarchy-toggle-bar", "off"]);
+                std::thread::sleep(Duration::from_millis(200));
+                run::ask(&["omarchy-toggle-bar", "on"]);
+            }
+        }
+    });
+}
+/// Is any part of the bar of Omarchy on its screen?
+fn in_sight(layers: &Value, monitors: &Value) -> bool {
+    let n = |v: &Value| v.as_f64().unwrap_or(0.0);
+    monitors.as_array().into_iter().flatten().any(|m| {
+        let scale = Some(n(&m["scale"])).filter(|s| *s > 0.0).unwrap_or(1.0);
+        let (mut w, mut h) = (n(&m["width"]) / scale, n(&m["height"]) / scale);
+        if m["transform"].as_i64().is_some_and(|t| t % 2 == 1) {
+            std::mem::swap(&mut w, &mut h);
+        }
+        let (x, y) = (n(&m["x"]), n(&m["y"]));
+        let levels = m["name"].as_str().and_then(|name| layers[name]["levels"].as_object());
+        levels.into_iter().flat_map(|l| l.values()).filter_map(Value::as_array).flatten().filter(|l| l["namespace"] == BAR).any(|l| {
+            // Less than one pixel is only rounding.
+            let over = |from: f64, long: f64, start: f64, all: f64| (from + long).min(start + all) - from.max(start) >= 1.0;
+            over(n(&l["x"]), n(&l["w"]), x, w) && over(n(&l["y"]), n(&l["h"]), y, h)
+        })
+    })
+}
+/// What Hyprland calls the bar of Omarchy.
+pub const BAR: &str = "omarchy-bar";
 
 /// One of our plugins for the shell of Omarchy, in the place of its own. See the files in `plugin/` for why.
 pub struct Plugin {
@@ -431,6 +491,20 @@ pub fn watch(post: Post) -> std::sync::mpsc::Sender<()> {
             }
         }
     });
+    thread("bar size", || {
+        use inotify::{Inotify, WatchMask};
+        let Ok(mut i) = Inotify::init() else { return };
+        // The size of the text is in there too, and the bar grows with it.
+        if i.watches().add(home(".config/omarchy"), WatchMask::MOVED_TO | WatchMask::CLOSE_WRITE).is_err() {
+            return;
+        }
+        let mut buffer = [0u8; 4096];
+        while let Ok(events) = i.read_events_blocking(&mut buffer) {
+            if events.into_iter().any(|e| e.name.is_some_and(|n| n == "shell.toml")) {
+                keep_hidden();
+            }
+        }
+    });
     thread("omarchy", move || {
         let mut update = (std::time::Instant::now(), run::ask(&["omarchy-update-available"]).is_some());
         let mut last = None;
@@ -477,6 +551,23 @@ mod tests {
             assert!(with_room(own, None) == own && !with_room(own, Some(51)).contains(" = 51\n[font]"));
         }
         assert_eq!(with_room("[bar]\nsize-horizontal = 30\n", Some(51)), "[bar]\nsize-horizontal = 30\n");
+    }
+    #[test]
+    fn a_hidden_bar_that_is_back_on_the_screen_is_found() {
+        let screens = json!([
+            {"name": "eDP-2", "x": 0, "y": 0, "width": 2880, "height": 1800, "scale": 2.0, "transform": 0},
+            {"name": "DP-1", "x": 0, "y": -1920, "width": 1920, "height": 1080, "scale": 1.0, "transform": 1},
+        ]);
+        let seen = |screen: &str, name: &str, x: i32, y: i32, w: i32, h: i32| {
+            let layer = json!({"x": x, "y": y, "w": w, "h": h, "namespace": name});
+            in_sight(&json!({screen: {"levels": {"0": [], "2": [layer]}}}), &screens)
+        };
+        assert!(seen("eDP-2", BAR, 0, 0, 1440, 35), "below the room of our strip, on top of us");
+        assert!(!seen("eDP-2", BAR, 0, -35, 1440, 35), "hidden, although another screen is above");
+        assert!(!seen("eDP-2", "hyprisle", 0, 0, 1440, 860), "that is us");
+        assert!(!seen("eDP-2", BAR, 0, 900, 1440, 35) && !seen("eDP-2", BAR, -35, 0, 35, 900) && !seen("eDP-2", BAR, 1440, 0, 35, 900), "at the other edges");
+        assert!(seen("DP-1", BAR, 0, -35, 1080, 35) && !seen("DP-1", BAR, 1080, -1920, 35, 1920), "a screen that is turned");
+        assert!(!in_sight(&json!(null), &json!(null)));
     }
     #[test]
     fn a_new_version_of_a_plugin_has_a_new_name() {
