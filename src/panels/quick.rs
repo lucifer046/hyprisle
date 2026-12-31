@@ -44,7 +44,7 @@ pub fn size(st: &State, p: Panel) -> (f32, f32) {
                 90.0 + cities
             }
         }
-        Panel::System => 124.0 + 10.0 + (2.0 + more_tiles(st).min(1) as f32) * (WIDE + GAP) + 2.0 + WIDE + 10.0 + 36.0,
+        Panel::System => 124.0 + 10.0 + (2 + extra(st).len().div_ceil(2)) as f32 * (WIDE + GAP) + 2.0 + WIDE + 10.0 + 36.0,
         Panel::Menu => {
             let lines = st.menu.as_ref().map_or(0.0, |m| menu_height(&m.1));
             return (280.0, 28.0 + lines.clamp(LINE, 480.0) + 20.0);
@@ -490,9 +490,21 @@ fn weather(ui: &mut Ui, mut a: Rect) {
 
 // ---------- the computer ----------
 
-/// A second graphics card, and memory on the disk: not everybody has them.
-fn more_tiles(st: &State) -> usize {
-    (st.stats.swap_total > 0) as usize + st.card.is_some() as usize
+/// What not everybody has: memory of the graphics chip, swap, and a second card with its own.
+fn extra(st: &State) -> Vec<(Sign, String, String, f32)> {
+    let s = &st.stats;
+    let room = |sign, name: String, (used, all): (u64, u64)| (sign, name, format!("{} / {}", bytes(used), bytes(all)), used as f32 / all as f32);
+    let mut all = vec![];
+    all.extend(s.video.map(|v| room(Sign::Chip, tr("Video memory").into(), v)));
+    all.extend((s.swap_total > 0).then(|| room(Sign::Swap, tr("Swap").into(), (s.swap_used, s.swap_total))));
+    if let Some(k) = &st.card {
+        let says = k.busy.map_or(tr("Asleep").to_string(), |(v, t)| format!("{}  ·  {t:.0}°", part(v)));
+        all.push((Sign::Gpu, k.name.clone(), says, k.busy.map_or(0.0, |b| b.0)));
+        let name = tr("Card memory").to_string();
+        // It has a place while the card sleeps too, or the panel would change its height again and again.
+        all.push(k.memory.map_or((Sign::Chip, name.clone(), "–".into(), 0.0), |m| room(Sign::Chip, name, m)));
+    }
+    all
 }
 fn meter(ui: &mut Ui, r: Rect, sign: Sign, name: &str, says: &str, v: f32) {
     let c = ui.c;
@@ -534,17 +546,9 @@ fn system(ui: &mut Ui, mut a: Rect) {
         }
         a.cut_top(GAP);
     }
-    let mut last = vec![];
-    if s.swap_total > 0 {
-        last.push((Sign::Swap, tr("Swap").to_string(), format!("{} / {}", bytes(s.swap_used), bytes(s.swap_total)), s.swap_used as f32 / s.swap_total as f32));
-    }
-    if let Some(k) = &st.card {
-        last.push((Sign::Gpu, k.name.clone(), k.busy.map_or(tr("Asleep").to_string(), |(v, t)| format!("{}  ·  {t:.0}°", part(v))), k.busy.map_or(0.0, |b| b.0)));
-    }
-    if !last.is_empty() {
-        let n = last.len();
-        for ((sign, name, says, v), r) in last.into_iter().zip(a.cut_top(WIDE).columns(n, GAP)) {
-            meter(ui, r, sign, &name, &says, v);
+    for two in extra(st).chunks(2) {
+        for ((sign, name, says, v), r) in two.iter().zip(a.cut_top(WIDE).columns(two.len(), GAP)) {
+            meter(ui, r, *sign, name, says, *v);
         }
         a.cut_top(GAP);
     }

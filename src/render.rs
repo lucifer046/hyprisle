@@ -51,7 +51,7 @@ pub fn busy(st: &mut State) {
     st.light = Some(0.7);
     st.screens = vec![facts::Screen { name: "eDP-1".into(), title: "Panel".into(), own: true, focused: true, size: (2880, 1800), rate: 120.0, scale: 2.0, turn: 0, rates: vec![120.0, 60.0] }];
     st.link = facts::Link { ip: "10.0.0.7".into(), gateway: "10.0.0.1".into(), speed: "866 Mbit/s".into(), near: Some(2.0), far: Some(14.0) };
-    st.card = Some(facts::Card { name: "RTX 4060".into(), busy: Some((0.06, 44.0)) });
+    st.card = Some(facts::Card { name: "RTX 4060".into(), busy: Some((0.06, 44.0)), memory: Some((1_288_490_189, 8_585_740_288)) });
     let hour = |i: usize| Some(((0.95 - 0.07 * (i % 13) as f32).max(0.2), i % 13 < 3));
     st.cell = facts::Cell {
         rate: "9.8W".into(),
@@ -87,6 +87,8 @@ pub fn busy(st: &mut State) {
     let s = &mut st.stats;
     s.lately = (0..60).map(|i| 0.28 + 0.16 * (i as f32 * 0.7).sin() * (i as f32 * 0.23).cos() + 0.08 * (i as f32 * 1.9).sin()).collect();
     (s.cpu, s.used, s.total, s.heat) = (0.41, 7_730_941_133, 15_032_385_536, Some(52.0));
+    s.video = Some((912_680_550, 1_073_741_824));
+    (s.swap_used, s.swap_total) = (1_610_612_736, 15_032_385_536);
     (s.gpu, s.gpu_heat, s.disk_free, s.disk_total) = (Some(0.18), Some(47.0), 317_827_579_904, 1_000_204_886_016);
     (s.down, s.up) = (2_400_000.0, 81_000.0);
 }

@@ -125,6 +125,9 @@ impl Item {
     }
 }
 
+/// Only the last milliseconds say how fast fingers were.
+const LATELY: u32 = 200;
+
 pub struct Scene {
     pub st: State,
     pub fonts: Fonts,
@@ -141,6 +144,10 @@ pub struct Scene {
     /// It has been laid out before.
     begun: bool,
     scrolls: HashMap<List, Animated>,
+    /// The list that two fingers move, or that still rolls. Nothing in it is under the pointer until it rests.
+    rolls: Option<List>,
+    /// When it was moved, in milliseconds, and how far it had come by then.
+    trail: Vec<(u32, f32)>,
     /// Programs that have just been opened, and since when.
     hops: HashMap<String, Instant>,
     pub levels: [f32; BANDS],
@@ -171,6 +178,8 @@ impl Scene {
             was_away: false,
             begun: false,
             scrolls: HashMap::new(),
+            rolls: None,
+            trail: vec![],
             hops: HashMap::new(),
             levels: [0.0; BANDS],
             shots: HashMap::new(),
@@ -527,6 +536,9 @@ impl Scene {
         let (x, y) = (x - o.0, y - o.1);
         for (l, r, _, _, spots) in i.page.lists.iter().rev() {
             if r.contains(x, y) {
+                if self.rolls == Some(*l) {
+                    return None;
+                }
                 let up = self.scrolls.get(l).map_or(0.0, |s| s.target());
                 let hit = spots.iter().rfind(|s| s.r.contains(x - r.x, y - r.y + up))?;
                 return Some((at, Spot { r: hit.r.offset(r.x, r.y - up), ..hit.clone() }));
@@ -573,6 +585,10 @@ impl Scene {
     }
     pub fn moved(&mut self, x: f32, y: f32, now: Instant) -> Vec<Effect> {
         self.pointer = Some((x, y));
+        // One finger again, so the two are gone.
+        if self.rolls.is_some_and(|l| !self.scrolls.get(&l).is_some_and(Animated::coasting)) {
+            self.rolls = None;
+        }
         if self.st.pointed(self.pointer, self.item_at(x, y).is_some(), now) {
             self.refresh(now);
         }
@@ -613,6 +629,7 @@ impl Scene {
     }
     pub fn left(&mut self, now: Instant) {
         self.pointer = None;
+        self.halt(now);
         self.st.pointed(None, false, now);
         self.st.wins.pointed = None;
         self.st.hover(false);
@@ -640,6 +657,7 @@ impl Scene {
     }
     pub fn pressed(&mut self, now: Instant) -> Vec<Effect> {
         let Some((x, y)) = self.pointer else { return vec![] };
+        self.halt(now);
         // A notification that has only just come was not what this click was for.
         let fresh = |a: &Act| matches!(a, Act::Note(_) | Act::NotePress(..) | Act::NoteAway(_)) && self.st.open.is_none() && self.st.deck.fresh(now);
         let hit = self.spot_at(x, y).filter(|h| !fresh(&h.1.act));
@@ -677,6 +695,7 @@ impl Scene {
     /// The right or the middle button.
     pub fn other(&mut self, middle: bool, now: Instant) -> Vec<Effect> {
         let Some((x, y)) = self.pointer else { return vec![] };
+        self.halt(now);
         let act = self.spot_at(x, y).and_then(|(_, s)| if middle { s.middle } else { s.alt });
         // Anywhere in the menu the right button leads back.
         let start = || self.st.open == Some(Panel::Start) && self.item_at(x, y).is_some_and(|i| self.items[i].id == self.st.host(Panel::Start));
@@ -721,6 +740,48 @@ impl Scene {
         self.refresh(now);
         done
     }
+    /// A list that rolls stays where it is now, as when somebody puts a finger on it.
+    pub fn halt(&mut self, now: Instant) {
+        if self.rolls.take().is_some() {
+            for s in self.scrolls.values_mut().filter(|s| s.coasting()) {
+                s.set(s.value(now));
+            }
+            self.trail.clear();
+            self.stale = true;
+            self.hover(now);
+        }
+    }
+    /// Two fingers have moved it, `at` this many milliseconds.
+    pub fn drag(&mut self, by: f32, at: u32, now: Instant) -> Vec<Effect> {
+        if self.rolls.is_some_and(|l| self.scrolls.get(&l).is_some_and(Animated::coasting)) {
+            self.halt(now);
+        }
+        let far = self.trail.last().map_or(0.0, |t| t.1) + by;
+        self.trail.retain(|t| at.wrapping_sub(t.0) <= LATELY);
+        self.trail.push((at, far));
+        if let Some((x, y)) = self.pointer {
+            let inside = |i: &Item| i.page.lists.iter().rfind(|l| l.2 > l.1.h && l.1.contains(x - i.origin().0, y - i.origin().1)).map(|l| l.0);
+            self.rolls = self.item_at(x, y).and_then(|i| inside(&self.items[i]));
+        }
+        self.wheel(by, false, now)
+    }
+    /// The fingers are gone, and it goes on as fast as they were.
+    pub fn lift(&mut self, at: u32, now: Instant) {
+        let trail = std::mem::take(&mut self.trail);
+        let Some(l) = self.rolls else { return };
+        let most = self.items.iter().flat_map(|i| &i.page.lists).find(|x| x.0 == l).map_or(0.0, |x| (x.2 - x.1.h).max(0.0));
+        let speed = if self.motion.reduced { 0.0 } else { speed(&trail, at) };
+        if let Some(s) = self.scrolls.get_mut(&l) {
+            s.coast(now, speed, (0.0, most));
+        }
+        self.rest(now);
+    }
+    /// What the pointer is on counts again once nothing rolls below it.
+    pub fn rest(&mut self, now: Instant) {
+        if self.trail.is_empty() && self.rolls.is_some_and(|l| self.scrolls.get(&l).is_none_or(|s| s.settled(now))) {
+            self.halt(now);
+        }
+    }
     /// `by`: units downwards, `notch`: a wheel that clicks.
     pub fn wheel(&mut self, by: f32, notch: bool, now: Instant) -> Vec<Effect> {
         let Some((x, y)) = self.pointer else { return vec![] };
@@ -737,7 +798,7 @@ impl Scene {
             let to = (s.target() + by).clamp(0.0, most);
             // A touchpad moves it by itself, and smoothly.
             if notch {
-                let _ = s.go(now, to, self.motion.follow());
+                let _ = s.go(now, to, self.motion.scroll());
             } else {
                 s.set(to)
             }
@@ -1072,8 +1133,23 @@ fn frame(c: &Canvas, r: Rect, q: f32, col: Color) {
     c.draw_rrect(crate::draw::paint::round(r.inset(0.9, 0.9), q), &p);
 }
 /// A list in its place. Where it goes on, it fades out instead of being cut off.
+/// How fast fingers were at the end: a straight line through where they had been. If they rested before they left, it is nothing.
+fn speed(trail: &[(u32, f32)], at: u32) -> f32 {
+    let last: Vec<(f32, f32)> = trail.iter().map(|t| (at.wrapping_sub(t.0), t.1)).filter(|t| t.0 <= LATELY).map(|t| (-(t.0 as f32) / 1000.0, t.1)).collect();
+    let n = last.len() as f32;
+    let (t, y) = last.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+    let (up, down) = last.iter().fold((0.0, 0.0), |s, p| (s.0 + (p.0 - t) * (p.1 - y), s.1 + (p.0 - t).powi(2)));
+    if down > 1e-9 {
+        up / down
+    } else {
+        0.0
+    }
+}
 fn list(c: &Canvas, r: Rect, total: f32, y: f32, picture: &Picture, ring: Option<(Rect, f32, Color)>) {
     const SOFT: f32 = 16.0;
+    // On whole points of the screen, or letters would be blurred.
+    let k = c.local_to_device_as_3x3().scale_y().max(0.1);
+    let y = (y * k).round() / k;
     c.save();
     c.clip_rect(sk(r), None, true);
     let most = (total - r.h).max(0.0);
@@ -1361,6 +1437,43 @@ mod tests {
         s.st.todos.truncate(1);
         s.refresh(now);
         assert_eq!(s.scrolls[&List::Todos].target(), 0.0, "a list that got short is seen from its beginning");
+    }
+    #[test]
+    fn a_list_rolls_on_and_a_click_stops_it() {
+        let now = Instant::now();
+        let after = |ms: u64| now + Duration::from_millis(ms);
+        let mut st = state();
+        st.todos = (0..80).map(|i| Todo { text: format!("Thing {i}"), done: false, day: st.day }).collect();
+        st.act(Act::Toggle);
+        let mut s = scene(st, now);
+        let (r, o) = (item(&s, Isle::Pill).page.lists[0].1, item(&s, Isle::Pill).origin());
+        s.moved(o.0 + r.x + 40.0, o.1 + r.y + 5.0, now);
+        for i in 0..10 {
+            s.drag(12.0, 1000 + i * 8, after(i as u64 * 8));
+        }
+        assert_eq!((s.scrolls[&List::Todos].target(), s.over()), (120.0, None));
+        s.lift(1080, after(80));
+        // 12 units in 8 milliseconds.
+        assert!((s.scrolls[&List::Todos].at(after(80)).1 - 1500.0).abs() < 5.0 && s.alive(after(100)));
+        s.rest(after(200));
+        assert_eq!(s.over(), None, "it still rolls");
+        s.pressed(after(200));
+        let at = s.scrolls[&List::Todos].target();
+        assert!(at > 200.0 && at < 330.0 && s.scrolls[&List::Todos].value(after(900)) == at, "{at}");
+        assert!(matches!(s.over(), Some(Act::TodoDone(n)) if n > 4), "the click is for what was to be seen");
+        s.released(after(200));
+        // Fingers that rested before they left.
+        s.drag(-12.0, 5000, after(4000));
+        s.drag(-12.0, 5008, after(4008));
+        s.lift(5400, after(4400));
+        assert!(!s.scrolls[&List::Todos].coasting() && s.rolls.is_none());
+        // And it comes to rest by itself.
+        s.drag(-30.0, 6000, after(5000));
+        s.drag(-30.0, 6008, after(5008));
+        s.lift(6010, after(5010));
+        assert!(s.rolls.is_some());
+        s.rest(after(9000));
+        assert!(s.rolls.is_none() && s.over().is_some() && s.scrolls[&List::Todos].target() == 0.0);
     }
     #[test]
     fn typing_makes_a_todo() {

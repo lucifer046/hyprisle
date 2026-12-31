@@ -84,6 +84,8 @@ pub struct Card {
     pub name: String,
     /// `None`: it sleeps. Asking how busy it is would wake it up.
     pub busy: Option<(f32, f32)>,
+    /// How much of its memory is used, and how much there is.
+    pub memory: Option<(u64, u64)>,
 }
 
 fn home(rest: &str) -> PathBuf {
@@ -195,14 +197,18 @@ fn card() -> Option<Card> {
     let is = |p: &PathBuf, f: &str, what: &str| std::fs::read_to_string(p.join(f)).is_ok_and(|t| t.trim().starts_with(what));
     let p = std::fs::read_dir("/sys/bus/pci/devices").ok()?.flatten().map(|e| e.path()).find(|p| is(p, "class", "0x03") && is(p, "vendor", "0x10de"))?;
     if !is(&p, "power/runtime_status", "active") {
-        return Some(Card { name: "Nvidia".into(), busy: None });
+        return Some(Card { name: "Nvidia".into(), ..Default::default() });
     }
-    asked(&run::ask(&["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"])?)
+    asked(&run::ask(&["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"])?)
 }
 fn asked(t: &str) -> Option<Card> {
     let mut f = t.lines().next()?.split(',').map(str::trim);
     let name = f.next()?.trim_start_matches("NVIDIA ").trim_start_matches("GeForce ").trim_end_matches(" Laptop GPU").to_string();
-    Some(Card { name, busy: Some((f.next()?.parse::<f32>().ok()? / 100.0, f.next()?.parse().ok()?)) })
+    let mut next = || f.next()?.parse::<f32>().ok();
+    let busy = next().zip(next()).map(|(v, t)| (v / 100.0, t));
+    // In units of 1024 × 1024.
+    let memory = next().zip(next()).map(|(used, all)| ((used as u64) << 20, (all as u64) << 20)).filter(|m| m.1 > 0);
+    Some(Card { name, busy, memory })
 }
 
 #[cfg(test)]
@@ -242,6 +248,6 @@ mod tests {
         let l = link("ip\t10.0.0.7\ngateway\t10.0.0.1\nbitrate\t292.5 MBit/s\nrouter_ping_ms\t1.68\ninternet_ping_ms\t");
         assert_eq!((l.ip.as_str(), l.speed.as_str(), l.near, l.far), ("10.0.0.7", "292 Mbit/s", Some(1.68), None));
         assert_eq!((text_size("[font]\nbase-size = 15\n"), text_size(""), text_size("= x")), (15, 12, 12));
-        assert_eq!(asked("NVIDIA GeForce RTX 4060 Laptop GPU, 7, 44\n"), Some(Card { name: "RTX 4060".into(), busy: Some((0.07, 44.0)) }));
+        assert_eq!(asked("NVIDIA GeForce RTX 4060 Laptop GPU, 7, 44, 512, 8188\n"), Some(Card { name: "RTX 4060".into(), busy: Some((0.07, 44.0)), memory: Some((512 << 20, 8188 << 20)) }));
     }
 }

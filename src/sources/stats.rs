@@ -19,6 +19,8 @@ pub struct Stats {
     pub heat: Option<f32>,
     pub gpu: Option<f32>,
     pub gpu_heat: Option<f32>,
+    /// Memory of the graphics chip: how much of it is used, and how much there is.
+    pub video: Option<(u64, u64)>,
     pub disk_free: u64,
     pub disk_total: u64,
     /// Bytes in a second.
@@ -54,6 +56,8 @@ impl Stats {
         self.heat = file.as_ref().and_then(|p| number(p)).map(|v| v / 1000.0);
         let card = card();
         self.gpu = card.as_ref().and_then(|p| number(&p.join("gpu_busy_percent"))).map(|v| v / 100.0);
+        let video = |p: &PathBuf| Some((number(&p.join("mem_info_vram_used"))? as u64, number(&p.join("mem_info_vram_total"))? as u64));
+        self.video = card.as_ref().and_then(video).filter(|v| v.1 > 0);
         let heat = |p: PathBuf| std::fs::read_dir(p.join("hwmon")).ok()?.flatten().find_map(|h| number(&h.path().join("temp1_input")));
         self.gpu_heat = card.and_then(heat).map(|v| v / 1000.0);
         (self.disk_free, self.disk_total) = disk().unwrap_or_default();

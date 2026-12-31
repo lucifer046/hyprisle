@@ -2,6 +2,11 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.4
+
+- Lists and panels scroll as fast as a page in the browser. With a touchpad they follow the fingers, roll on when these let go, and stop at a touch. The speed and the direction are those you have set for Hyprland, and a change counts at once
+- The system panel shows the memory of the graphics chip, and that of a second card
+
 ## 0.2.3
 
 - Volume and brightness no longer show twice: they are in the middle pill, and Omarchy's display at the bottom stays away. This needs no setting, and Omarchy's comes back when Hyprisle ends

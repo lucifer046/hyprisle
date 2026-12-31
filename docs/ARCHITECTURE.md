@@ -68,6 +68,13 @@ opens, after a change, and every few seconds while the battery, the network or t
 sleeps is only looked at from outside, because a question would wake it. Changes go through Omarchy's own tools, so they are kept
 where Omarchy keeps them. A Wi-Fi password goes to its tool through a pipe, never as a word of the command.
 
+## Scrolling
+
+Hyprland reports how far fingers went, with the speed and the direction from its settings already in it. Omarchy sets a factor of 0.4,
+because programs make more of these numbers: Chromium takes them times 12, and 120 units for a step of the wheel. So do we (`AXIS` and
+`STEP` in `app.rs`), and after the fingers have gone a list goes on along Chromium's curve (`Coast` in `motion.rs`). While it rolls,
+nothing in it is under the pointer; a click stops it first and is then for what could be seen.
+
 ## The bar of Omarchy
 
 `omarchy.rs` reads which widgets are on it, and again whenever `shell.json` changes. What we have ourselves goes into the status pill

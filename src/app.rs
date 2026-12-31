@@ -47,6 +47,10 @@ use wayland_protocols::ext::idle_notify::v1::client::{
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape as Cursor, WpCursorShapeDeviceV1};
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, wp_fractional_scale_v1};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1};
+use wayland_protocols::wp::pointer_gestures::zv1::client::{
+    zwp_pointer_gesture_hold_v1::{self, ZwpPointerGestureHoldV1},
+    zwp_pointer_gestures_v1::ZwpPointerGesturesV1,
+};
 use wayland_protocols::wp::single_pixel_buffer::v1::client::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1;
 use wayland_protocols::wp::viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter};
 use wayland_protocols_hyprland::focus_grab::v1::client::{hyprland_focus_grab_manager_v1::HyprlandFocusGrabManagerV1, hyprland_focus_grab_v1};
@@ -56,6 +60,10 @@ use wayland_protocols_hyprland::toplevel_export::v1::client::{hyprland_toplevel_
 type Fail = Box<dyn std::error::Error>;
 /// The name that rules for layers in Hyprland go by.
 const NAMESPACE: &str = "hyprisle";
+/// Units for one that Hyprland reports, and for a step of the wheel: those of Chromium, and so of most programs. The settings of the
+/// system for speed and direction are in what Hyprland reports, and count here as soon as they do anywhere else.
+const AXIS: f32 = 12.0;
+const STEP: f32 = 120.0;
 /// How often the processor and the memory are looked at, and how often while somebody looks at them.
 const PULSE: Duration = Duration::from_secs(3);
 const PULSE_OPEN: Duration = Duration::from_millis(1500);
@@ -127,6 +135,9 @@ pub struct App {
     looks: Option<(u32, Cursor)>,
     keyboard: Option<WlKeyboard>,
     pointer: Option<wl_pointer::WlPointer>,
+    /// Tells when fingers lie on the touchpad without moving.
+    gestures: Option<ZwpPointerGesturesV1>,
+    hold: Option<ZwpPointerGestureHoldV1>,
     modifiers: Modifiers,
 
     scene: Scene,
@@ -313,6 +324,8 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
         above: false,
         reserves: cfg.reserve,
         moved: false,
+        gestures: globals.bind(&qh, 3..=3, Mine).ok(),
+        hold: None,
         idlers: globals.bind(&qh, 1..=2, Mine).ok(),
         idler: None,
         seat: None,
@@ -1094,6 +1107,7 @@ impl App {
 
     fn draw(&mut self) {
         let now = Instant::now();
+        self.scene.rest(now);
         let alive = self.scene.alive(now);
         if self.scene.stale {
             self.dirty = Dirty::All;
@@ -1472,6 +1486,7 @@ impl Dispatch2<hyprland_toplevel_export_frame_v1::HyprlandToplevelExportFrameV1,
     }
 }
 silent!(
+    ZwpPointerGesturesV1,
     WpSinglePixelBufferManagerV1,
     ExtIdleNotifierV1,
     WlBuffer,
@@ -1484,6 +1499,14 @@ silent!(
     ZwpLinuxDmabufV1,
     ZwpLinuxBufferParamsV1
 );
+impl Dispatch2<ZwpPointerGestureHoldV1, App> for Mine {
+    fn event(&self, app: &mut App, _: &ZwpPointerGestureHoldV1, e: zwp_pointer_gesture_hold_v1::Event, _: &Connection, _: &QueueHandle<App>) {
+        if let zwp_pointer_gesture_hold_v1::Event::Begin { .. } = e {
+            app.scene.halt(Instant::now());
+            app.wake();
+        }
+    }
+}
 impl Dispatch2<wp_fractional_scale_v1::WpFractionalScaleV1, App> for Mine {
     fn event(&self, app: &mut App, _: &wp_fractional_scale_v1::WpFractionalScaleV1, e: wp_fractional_scale_v1::Event, _: &Connection, _: &QueueHandle<App>) {
         if let wp_fractional_scale_v1::Event::PreferredScale { scale } = e {
@@ -1563,6 +1586,7 @@ impl SeatHandler for App {
         }
         if c == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seats.get_pointer(qh, &seat).ok();
+            self.hold = self.gestures.as_ref().zip(self.pointer.as_ref()).map(|(g, p)| g.get_hold_gesture(p, qh, Mine));
             self.cursor = self.cursors.as_ref().zip(self.pointer.as_ref()).map(|(m, p)| m.get_shape_device(p, qh));
         }
     }
@@ -1575,6 +1599,9 @@ impl SeatHandler for App {
         if c == Capability::Pointer {
             if let Some(d) = self.cursor.take() {
                 d.destroy();
+            }
+            if let Some(h) = self.hold.take() {
+                h.destroy();
             }
             if let Some(p) = self.pointer.take() {
                 p.release();
@@ -1618,9 +1645,20 @@ impl PointerHandler for App {
                     let done = self.scene.released(now);
                     self.carry_out(done);
                 }
-                PointerEventKind::Axis { vertical, source, .. } => {
-                    let notch = source == Some(wl_pointer::AxisSource::Wheel);
-                    let done = self.scene.wheel(vertical.absolute as f32 * if notch { 4.0 } else { 1.0 }, notch, now);
+                PointerEventKind::Axis { time, vertical, source, .. } => {
+                    use wl_pointer::AxisSource;
+                    let by = vertical.absolute as f32 * AXIS;
+                    let done = match source {
+                        _ if vertical.stop => {
+                            self.scene.lift(time, now);
+                            vec![]
+                        }
+                        Some(AxisSource::Finger) if by != 0.0 => self.scene.drag(by, time, now),
+                        // A step says itself how long it is; older compositors only count them.
+                        Some(AxisSource::Wheel) if vertical.value120 != 0 => self.scene.wheel(vertical.value120 as f32, true, now),
+                        Some(AxisSource::Wheel) if vertical.discrete != 0 => self.scene.wheel(vertical.discrete as f32 * STEP, true, now),
+                        source => self.scene.wheel(by, source == Some(AxisSource::Wheel), now),
+                    };
                     self.carry_out(done);
                 }
                 _ => {}

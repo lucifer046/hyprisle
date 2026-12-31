@@ -60,11 +60,35 @@ pub struct Animated {
     target: f32,
     start: Instant,
     instant: bool,
+    coast: Option<Coast>,
+}
+
+/// Rolling on after the fingers have let go: the curve of Chromium, so that a list here goes as far as a page there.
+#[derive(Clone, Copy, Debug)]
+struct Coast {
+    ratio: f32,
+    /// Where on the curve it begins.
+    since: f32,
+}
+impl Coast {
+    const FAR: f32 = 5707.62;
+    const DRAG: f32 = 172.0;
+    const FADE: f32 = 3.7;
+    fn way(t: f32) -> f32 {
+        Self::FAR * (1.0 - (-Self::FADE * t).exp()) - Self::DRAG * t
+    }
+    fn speed(t: f32) -> f32 {
+        Self::FAR * Self::FADE * (-Self::FADE * t).exp() - Self::DRAG
+    }
+    /// When it has slowed down to this.
+    fn when(speed: f32) -> f32 {
+        -((speed + Self::DRAG) / (Self::FAR * Self::FADE)).ln() / Self::FADE
+    }
 }
 
 impl Animated {
     pub fn new(value: f32) -> Self {
-        Self { spring: Spring::new(15.0, 1.0), from: value, velocity: 0.0, target: value, start: Instant::now(), instant: true }
+        Self { spring: Spring::new(15.0, 1.0), from: value, velocity: 0.0, target: value, start: Instant::now(), instant: true, coast: None }
     }
     pub fn target(&self) -> f32 {
         self.target
@@ -74,6 +98,12 @@ impl Animated {
             return (self.target, 0.0);
         }
         let t = now.saturating_duration_since(self.start).as_secs_f32();
+        if let Some(c) = self.coast {
+            let t = c.since + t;
+            let x = self.from + c.ratio * (Coast::way(t) - Coast::way(c.since));
+            let there = t >= Coast::when(0.0) || (self.target - x) * c.ratio <= 0.0;
+            return if there { (self.target, 0.0) } else { (x, c.ratio * Coast::speed(t)) };
+        }
         if t > self.spring.settle(0.0005) {
             return (self.target, 0.0);
         }
@@ -83,10 +113,28 @@ impl Animated {
         self.at(now).0
     }
     pub fn settled(&self, now: Instant) -> bool {
-        self.instant || now.saturating_duration_since(self.start).as_secs_f32() > self.spring.settle(0.0005)
+        match self.coast {
+            Some(_) => self.at(now) == (self.target, 0.0),
+            None => self.instant || now.saturating_duration_since(self.start).as_secs_f32() > self.spring.settle(0.0005),
+        }
+    }
+    /// Go on with this many units in a second, slower and slower, and not beyond the ends.
+    pub fn coast(&mut self, now: Instant, speed: f32, ends: (f32, f32)) {
+        let from = self.value(now);
+        self.set(from);
+        if speed.abs() < 1.0 {
+            return;
+        }
+        let begin = speed.abs().min(Coast::speed(0.0));
+        let c = Coast { ratio: speed / begin, since: Coast::when(begin) };
+        let to = from + c.ratio * (Coast::way(Coast::when(0.0)) - Coast::way(c.since));
+        *self = Self { target: to.clamp(ends.0, ends.1), start: now, instant: false, coast: Some(c), ..*self };
+    }
+    pub fn coasting(&self) -> bool {
+        self.coast.is_some()
     }
     pub fn set(&mut self, value: f32) {
-        *self = Self { target: value, from: value, velocity: 0.0, instant: true, ..*self };
+        *self = Self { target: value, from: value, velocity: 0.0, instant: true, coast: None, ..*self };
     }
     /// Head for `target`, keeping position and velocity. Returns the starting velocity.
     pub fn go(&mut self, now: Instant, target: f32, spring: Option<Spring>) -> f32 {
@@ -95,7 +143,7 @@ impl Animated {
             return 0.0;
         };
         let (x, v) = self.at(now);
-        *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3 };
+        *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3, coast: None };
         v
     }
 }
@@ -158,6 +206,10 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// A step of the wheel. As quick as in a browser whatever the speed of the rest, and it never swings back.
+    pub fn scroll(&self) -> Option<Spring> {
+        (!self.reduced).then_some(Spring::new(22.0, 1.0))
+    }
     /// Something that nobody needs any more goes without being noticed.
     pub fn fade(&self) -> Option<Spring> {
         self.spring(6.0, 1.0)
@@ -216,6 +268,23 @@ mod tests {
         a.go(mid, 20.0, Some(Spring::new(19.0, 1.0)));
         let (x2, v2) = a.at(mid);
         assert!((x - x2).abs() < 1e-3 && (v - v2).abs() < 1e-2 && v > 0.0);
+    }
+
+    #[test]
+    fn it_coasts_like_a_page_and_stops_at_the_end() {
+        let t0 = Instant::now();
+        let after = |s: f32| t0 + Duration::from_secs_f32(s);
+        let mut a = Animated::new(0.0);
+        a.coast(t0, 2000.0, (0.0, 9000.0));
+        // What the formula of Chromium gives for this speed.
+        assert!((a.target() - 422.7).abs() < 1.0, "{}", a.target());
+        assert!((a.at(t0).1 - 2000.0).abs() < 2.0 && !a.settled(after(0.3)));
+        assert!(a.value(after(0.1)) > 150.0 && a.value(after(0.2)) > a.value(after(0.1)));
+        assert!(a.settled(after(2.0)) && a.value(after(2.0)) == a.target());
+        a.coast(after(2.0), -9000.0, (0.0, 9000.0));
+        assert_eq!((a.target(), a.value(after(4.0))), (0.0, 0.0));
+        a.set(5.0);
+        assert!(!a.coasting() && a.settled(t0));
     }
 
     #[test]
