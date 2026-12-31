@@ -71,7 +71,18 @@ pub fn busy(st: &mut State) {
     (s.down, s.up) = (2_400_000.0, 81_000.0);
 }
 
-pub fn all(dir: &Path, cfg: &Config) -> std::io::Result<()> {
+/// What the glass lies on.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Behind {
+    /// Something like a wallpaper that goes with the theme.
+    Sky,
+    /// The worst: a page of text.
+    Page,
+    /// For the website, which has a desktop of its own.
+    Nothing,
+}
+
+pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let day = Date::new(2026, 12, 24);
     let cfg = &Config { margin: if cfg.margin < 0 { 5 } else { cfg.margin }, ..cfg.clone() };
@@ -281,16 +292,34 @@ pub fn all(dir: &Path, cfg: &Config) -> std::io::Result<()> {
         let h = s.targets().iter().map(|t| t.rect.bottom()).fold(0.0, f32::max) + 44.0;
         let mut to = surfaces::raster_n32_premul(((W * 2.0) as i32, (h * 2.0) as i32)).ok_or_else(|| std::io::Error::other("no memory"))?;
         let c = to.canvas();
-        // Something like a wallpaper that goes with the theme, to judge the glass by.
         let p = &s.st.pal;
         let sky = [(0.0, p.solid.mix(p.accent, 0.28)), (0.6, p.solid.mix(p.accent, 0.58)), (1.0, p.solid.mix(p.accent, 0.5).mix(p.warn.mix(p.bad, 0.5), 0.6))];
-        c.draw_rect(Rect::from_wh(W * 2.0, h * 2.0), &crate::draw::paint::gradient(&sky, (0.0, 0.0), (0.0, h * 2.0)));
+        if behind == Behind::Sky {
+            c.draw_rect(Rect::from_wh(W * 2.0, h * 2.0), &crate::draw::paint::gradient(&sky, (0.0, 0.0), (0.0, h * 2.0)));
+        }
         c.scale((2.0, 2.0));
+        if behind == Behind::Page {
+            page(c, W, h);
+        }
         s.draw(c, now);
         let png = to.image_snapshot().encode(None, EncodedImageFormat::PNG, None).ok_or_else(|| std::io::Error::other("cannot write PNG"))?;
         std::fs::write(dir.join(format!("{name}.png")), png.as_bytes())?;
     }
     Ok(())
+}
+/// The worst that can be behind the glass: a window full of text, dark on light and light on dark, that nobody blurs.
+fn page(c: &skia_safe::Canvas, w: f32, h: f32) {
+    let ink = |c| crate::draw::paint::ink(rgb(c));
+    for i in 0..12 {
+        let (x, back, line) = (i as f32 * w / 12.0, if i % 2 == 0 { 0xffffff } else { 0x0b0b0d }, if i % 2 == 0 { 0x101014 } else { 0xf4f4f6 });
+        c.draw_rect(Rect::from_xywh(x, 0.0, w / 12.0, h), &ink(back));
+        for n in 0..(h / 18.0) as usize {
+            for k in 0..9 {
+                let long = 5.0 + ((n * 31 + k * 17 + i * 7) % 7) as f32;
+                c.draw_rect(Rect::from_xywh(x + 4.0 + k as f32 * 12.8, 6.0 + n as f32 * 18.0, long, 8.0), &ink(line));
+            }
+        }
+    }
 }
 /// Something like a window: a bar, a column at the side and some lines.
 fn window(i: usize) -> Option<skia_safe::Image> {

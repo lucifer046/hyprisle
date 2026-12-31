@@ -8,7 +8,7 @@ speed = "normal"
 # false: no movement at all.
 animations = true
 
-# How much body the glass has, from 0.3 (clear) to 0.95 (almost solid).
+# How much body the glass of the pills has, from 0.3 (clear) to 0.95 (almost solid).
 glass = 0.72
 # A font family. Empty: the best one that is installed.
 font = ""

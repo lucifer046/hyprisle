@@ -27,7 +27,7 @@ Hyprisle
   hyprisle update          look for a new version and put it in place
   hyprisle quit
   hyprisle bar-back        give the bar, dock, notifications, clipboard, menu and Alt+Tab back to Omarchy
-  hyprisle --render DIR    draw every view to a picture
+  hyprisle --render DIR    draw every view to a picture; `hard` puts them over a page of text, `clear` over nothing
   hyprisle --version
 
 Settings: hyprisle open settings, or ~/.config/hyprisle/config.toml
@@ -68,7 +68,9 @@ fn main() -> ExitCode {
             sources::dock::shown();
             return ExitCode::SUCCESS;
         }
-        ["--render", dir] => return done(render::all(dir.as_ref(), &cfg).map_err(Into::into)),
+        ["--render", dir] => return done(render::all(dir.as_ref(), &cfg, render::Behind::Sky).map_err(Into::into)),
+        ["--render", dir, "hard"] => return done(render::all(dir.as_ref(), &cfg, render::Behind::Page).map_err(Into::into)),
+        ["--render", dir, "clear"] => return done(render::all(dir.as_ref(), &cfg, render::Behind::Nothing).map_err(Into::into)),
         _ => {
             return match socket::ask(&args) {
                 Some(s) => {

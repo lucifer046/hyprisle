@@ -92,6 +92,13 @@ fn only_us(more: &str) -> bool {
 pub fn gap() -> Option<i32> {
     gap_of(&serde_json::from_str(&ask("j/getoption general:gaps_out")?).ok()?)
 }
+/// Whether it blurs anything at all.
+pub fn blurs() -> bool {
+    ask("j/getoption decoration:blur:enabled").and_then(|t| serde_json::from_str(&t).ok()).is_some_and(|v| blurs_of(&v))
+}
+fn blurs_of(v: &Value) -> bool {
+    v["bool"] == true || v["int"] == 1
+}
 fn gap_of(v: &Value) -> Option<i32> {
     // Top, right, bottom, left. The one at the bottom is what the top is compared with.
     let all: Vec<i32> = v["css"].as_str()?.split_whitespace().filter_map(|n| n.parse().ok()).collect();
@@ -241,6 +248,11 @@ mod tests {
         assert_eq!(css("5 6 7 8"), Some(7));
         assert_eq!(css("0 0 0 0"), Some(2), "never quite at the edge");
         assert_eq!(gap_of(&serde_json::json!({"int": 5})), None);
+    }
+    #[test]
+    fn blur_is_on_only_if_hyprland_says_so() {
+        assert!(blurs_of(&json!({"bool": true})) && blurs_of(&json!({"int": 1})), "as it is now, and as it was before");
+        assert!(!blurs_of(&json!({"bool": false})) && !blurs_of(&json!({"int": 0})) && !blurs_of(&json!(null)));
     }
     #[test]
     fn our_own_pictures_are_no_recording() {

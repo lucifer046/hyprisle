@@ -247,6 +247,15 @@ impl Painter<'_> {
         let at = (a.cx() - b[0].center_x(), a.cy() - b[0].center_y());
         self.canvas.draw_str(glyph.to_string(), at, &font, &ink(col));
     }
+    /// A form written as in an SVG file, there in a square of `side`.
+    pub fn shape(&self, path: &str, a: Rect, side: f32, col: Color) {
+        let Some(path) = skia_safe::Path::from_svg(path) else { return };
+        self.canvas.save();
+        self.canvas.translate((a.x, a.y));
+        self.canvas.scale((a.w / side, a.h / side));
+        self.canvas.draw_path(&path, &ink(col));
+        self.canvas.restore();
+    }
     /// A picture that fills its place; what sticks out is cut off.
     pub fn image(&self, i: &Image, a: Rect, radius: f32) {
         let (w, h) = (i.width() as f32, i.height() as f32);

@@ -133,6 +133,8 @@ pub struct Palette {
     pub on_accent: Color,
     /// Glass tint, top and bottom.
     pub tint: (Color, Color),
+    /// The same for a panel. It lies on windows, not on the wallpaper, so it needs more body than a pill.
+    pub panel: (Color, Color),
     /// The same without anything shining through.
     pub solid: Color,
     /// The border of the glass, top and bottom.
@@ -166,6 +168,7 @@ impl Palette {
                 accent,
                 on_accent,
                 tint: (base.alpha(strength), deep.alpha((strength + 0.08).min(0.97))),
+                panel: (base, base),
                 solid: Color::from_hsl(h, 0.10, 0.09),
                 rim: (Color::WHITE.alpha(0.16), Color::WHITE.alpha(0.048)),
                 edge: None,
@@ -195,6 +198,7 @@ impl Palette {
                 accent,
                 on_accent: Color::WHITE,
                 tint: (base.alpha(strength), base.mix(Color::from_hsl(h, 0.35, 0.9), 0.6).alpha((strength + 0.06).min(0.97))),
+                panel: (base, base),
                 solid: Color::from_hsl(h, 0.16, 0.95),
                 rim: (Color::WHITE.alpha(0.7), Color::WHITE.alpha(0.21)),
                 edge: None,
@@ -204,7 +208,54 @@ impl Palette {
             }
         }
     }
+    /// The last step, once all colours are there: a panel can be read whatever is behind it. `blurred`: nothing sharp shines through.
+    pub fn settle(&mut self, blurred: bool) {
+        let on = |c: Color, below: Color| below.mix(c.alpha(1.0), c.a);
+        let (top, bottom) = (self.tint.0.alpha(1.0), self.tint.1.alpha(1.0));
+        let places: Vec<Color> = [top, bottom].iter().flat_map(|b| [*b, on(self.card, *b), on(self.well, *b)]).collect();
+        // Small text in grey, as the theme has it, or as much stronger as it has to be. It never becomes the same as the text.
+        let least = |c: Color, enough: f32, most: f32| {
+            let mut c = c;
+            while c.a < most && places.iter().any(|b| on(c, *b).contrast(*b) < enough) {
+                c.a = (c.a + 0.02).min(most);
+            }
+            c
+        };
+        self.faint = least(self.faint, FAINT, 0.88);
+        self.dim = least(self.dim, DIM, 0.94);
+        for c in [&mut self.good, &mut self.warn, &mut self.bad] {
+            // These are written with too.
+            for _ in 0..20 {
+                if places.iter().all(|b| c.contrast(*b) >= FAINT) {
+                    break;
+                }
+                *c = c.mix(self.text, 0.08);
+            }
+        }
+        // Blurred, some of it may shine through, as long as the grey text stands out from the worst there is.
+        let worst = if self.dark { Color::WHITE } else { Color::BLACK };
+        let clear = |tint: Color| {
+            let mut a = if blurred { tint.a.max(0.8) } else { SHARP };
+            let reads = |a: f32| {
+                let below = worst.mix(tint.alpha(1.0), a);
+                [below, on(self.card, below), on(self.well, below)].iter().all(|b| {
+                    let of = |c: Color| on(c, *b).contrast(*b);
+                    of(self.dim) >= 4.5 && [self.faint, self.good, self.warn, self.bad].iter().all(|c| of(*c) >= 3.5)
+                })
+            };
+            while a < SHARP && !reads(a) {
+                a = (a + 0.01).min(SHARP);
+            }
+            tint.alpha(a)
+        };
+        self.panel = (clear(self.tint.0), clear(self.tint.1));
+    }
 }
+/// Contrast of the greys on a panel. The first is what small text needs.
+const FAINT: f32 = 4.5;
+const DIM: f32 = 5.2;
+/// How much body a panel needs if nobody blurs what is behind it: letters there would mix with ours.
+const SHARP: f32 = 0.98;
 
 #[cfg(test)]
 mod tests {

@@ -11,7 +11,7 @@ Hyprland only. Read this first; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has
 | Test | `cargo test` |
 | Lint, must be silent | `cargo clippy --all-targets` |
 | Format | `cargo fmt` |
-| See every view without a desktop | `cargo run --profile fast -- --render out` |
+| See every view without a desktop | `cargo run --profile fast -- --render out`; with `hard` at the end over a page of text, with `clear` over nothing |
 | Install on this computer | `./install.sh` builds it; `./install.sh --download` takes the release |
 | Draw all pictures again | `packaging/pictures.sh` |
 | Look at the one that runs | `hyprisle status`, `journalctl --user -u hyprisle` |
@@ -77,7 +77,8 @@ from other servers except the number of the newest release. Its colours are thos
 `draw/motion.rs`. A push to `main` that touches `website/` or `install.sh` publishes both.
 
 **The installer:** `install.sh` runs from a pipe (`curl … | bash`), alone, and in the repository. Try all three with another
-`HOME`, `--no-start` and a stub for `systemctl` in `PATH`. It must change nothing if a download is damaged or breaks off.
+`HOME`, `--no-start` and a stub for `systemctl` in `PATH`. It must change nothing if a download is damaged or breaks off, and never wait for an answer. A program that is started from the source belongs into its
+list of packages.
 
 **A release:** a section in `CHANGELOG.md`, then `packaging/release.sh X.Y.Z`. After a change of libraries, renew
 `docs/licenses/THIRD-PARTY.txt`.

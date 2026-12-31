@@ -2,6 +2,13 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.1
+
+- Panels and notifications can be read whatever is behind them, also where Hyprland blurs nothing, as Omarchy has it. The pills stay as clear as they were
+- Small grey text is stronger in themes where it was too faint
+- A logo: an h that is a lighthouse on its isle
+- The installer brings everything Hyprisle needs, goes on without what cannot be had, and never waits without an end
+
 ## 0.2.0
 
 - The dock of Omarchy is off while Hyprisle runs, and comes back as it was when it ends. To keep it: Settings, In place of Omarchy, Dock

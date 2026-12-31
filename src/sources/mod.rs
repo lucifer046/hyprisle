@@ -59,7 +59,7 @@ pub enum Msg {
     Tray(Vec<tray::Item>),
     TrayMenu(String, Vec<tray::Line>),
     Levels([f32; BANDS]),
-    Theme(Palette),
+    Theme(Box<Palette>),
     Paste(String),
     /// A command from a terminal, and where the answer goes.
     Say(Vec<String>, std::sync::mpsc::Sender<String>),

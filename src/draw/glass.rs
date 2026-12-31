@@ -121,6 +121,11 @@ fn depth(h: f32) -> f32 {
     ((h - LOW.0) / (LOW.1 - LOW.0)).clamp(0.0, 1.0)
 }
 
+/// How much of the body of a panel it has. A notification is lower than a panel and has as much to read.
+fn body(h: f32) -> f32 {
+    ((h - LOW.0) / (crate::panels::views::TOAST_H - LOW.0)).clamp(0.0, 1.0)
+}
+
 /// How dark it is at each place: a wide soft fall-off, and a tight one where the glass touches.
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
     let half = n as f32 / 2.0;
@@ -148,7 +153,9 @@ pub fn draw(canvas: &Canvas, s: Shape, scale: f32, shadow: &Shadow, p: &Palette,
     }
     shadow.draw(canvas, s);
     let (top, bottom) = ((0.0, s.rect.y), (0.0, s.rect.bottom()));
-    canvas.draw_rrect(round(s.rect, s.radius), &gradient(&[(0.0, p.tint.0), (1.0, p.tint.1)], top, bottom));
+    let full = body(s.rect.h);
+    let tint = (p.tint.0.mix(p.panel.0, full), p.tint.1.mix(p.panel.1, full));
+    canvas.draw_rrect(round(s.rect, s.radius), &gradient(&[(0.0, tint.0), (1.0, tint.1)], top, bottom));
     canvas.save();
     canvas.clip_rrect(round(s.rect, s.radius), None, true);
     content(canvas);
@@ -208,6 +215,11 @@ mod tests {
         let all = shadow_pixels(n, reach, corner, 0.5);
         let at = |d: f32| all[((n as f32 - reach + (d - NEAR.2) * k) as u32 * n + n / 2) as usize];
         assert!(at(5.0) < 5 && at(1.2) > 40, "{} {}", at(5.0), at(1.2));
+    }
+    #[test]
+    fn whatever_has_to_be_read_has_the_body_of_a_panel() {
+        use crate::panels::views::{PILL_H, TOAST_H};
+        assert_eq!((body(PILL_H), body(TOAST_H), body(400.0)), (0.0, 1.0, 1.0));
     }
     #[test]
     fn it_turns_round_without_a_jump() {

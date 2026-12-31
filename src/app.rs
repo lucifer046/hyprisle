@@ -190,6 +190,7 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
 
     let (post, inbox) = channel::channel();
     sources::socket::listen(post.clone())?;
+    sources::theme::set_blurred(sources::desk::blurs());
     let mut st = State::new(cfg.clone(), sources::theme::load(cfg.glass), local_now());
     st.todos = store::load(&data_dir().join("todos.json"));
     st.own = store::load(&data_dir().join("events.json"));
@@ -615,7 +616,10 @@ impl App {
                 if st.cfg.replace_dock {
                     sources::thread("dock", dock::take_key);
                 }
-                return;
+                if !sources::theme::set_blurred(self.blur.is_some() && sources::desk::blurs()) {
+                    return;
+                }
+                self.scene.st.pal = sources::theme::load(self.scene.st.cfg.glass);
             }
             Msg::AltTab(who) => st.wins.who = who,
             Msg::Urgent(address) => {
@@ -674,7 +678,7 @@ impl App {
                 st.act(Act::Close);
                 (st.menu, st.open) = (Some((key, lines)), Some(Panel::Menu));
             }
-            Msg::Theme(p) => st.pal = p,
+            Msg::Theme(p) => st.pal = *p,
             Msg::Paste(t) => return self.key(|s, now| s.typed(&t, now)),
             Msg::Say(words, answer) => {
                 let _ = answer.send(self.command(&words, now));
@@ -813,7 +817,14 @@ impl App {
         String::new()
     }
     fn status(&self) -> String {
-        let (chip, blur) = (self.gpu.as_ref().map(Gpu::name).unwrap_or_default(), if self.blur.is_some() { "by Hyprland" } else { "not available" });
+        let (chip, blur) = (
+            self.gpu.as_ref().map(Gpu::name).unwrap_or_default(),
+            match self.blur {
+                Some(_) if sources::desk::blurs() => "by Hyprland",
+                Some(_) => "off in Hyprland, so panels let almost nothing through",
+                None => "not available",
+            },
+        );
         let memory = memory().map_or("unknown".into(), |(own, chip)| format!("{} MB ({} own, {} for graphics)", (own + chip) / 1024, own / 1024, chip / 1024));
         let shows = match self.scene.st.pill() {
             _ if self.scene.st.open == Some(Panel::Home) => "home panel",

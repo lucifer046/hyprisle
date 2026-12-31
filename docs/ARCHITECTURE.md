@@ -34,6 +34,10 @@ Hyprland's `gaps_out`, read at the start and whenever Hyprland has read its file
 
 ## Glass
 
+Omarchy has the blur of Hyprland switched off, as a rule, and then sharp letters shine through. A pill lies on the wallpaper, but
+a panel lies on windows. So a panel has a tint of its own (`Palette::settle`): almost solid without blur, and with it only as clear
+as the grey text allows on the worst background. A test goes through all installed themes, and `--render DIR hard` shows it.
+
 Five numbers (x, y, width, height, corner radius) on springs. Shadow, tint, content and rim are all drawn from them, so no part
 lags behind another. Views are painted once into a picture and moved as such.
 

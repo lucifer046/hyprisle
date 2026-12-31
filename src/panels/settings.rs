@@ -210,12 +210,15 @@ pub fn draw(ui: &mut Ui) {
     }
     ui.out.lists.push((List::Settings, a, high + 6.0));
 }
-/// Three little islands: what the program looks like, and its icon.
+/// The same as `packaging/hyprisle.svg`, in the colours of the theme: an h that is a lighthouse, on the strip.
 fn mark(ui: &Ui, r: Rect) {
-    let (c, k) = (ui.c, r.h / 24.0);
-    ui.p.fill(r, 7.0 * k, c.accent.alpha(0.2));
-    for (x, w, col) in [(4.0, 4.0, c.accent), (9.5, 5.0, c.text), (16.0, 4.0, c.accent)] {
-        ui.p.fill(rect(r.x + x * k, r.y + 9.5 * k, w * k, 5.0 * k), 2.0 * k, col);
+    let c = ui.c;
+    ui.p.fill(r, r.h * 0.28, c.accent.alpha(0.22));
+    ui.p.shape("M27 23v-3.5a6.5 6.5 0 0 1 13 0V23z", r, 96.0, c.accent);
+    ui.p.shape("M27 26h13v16.5c3.5-3 7.8-4.5 12.5-4.5C64 38 71 45.5 71 57v9H58v-8.5c0-5-3-8-8-8-5.5 0-10 3.5-10 9.5v7H27z", r, 96.0, c.text);
+    for (x, w) in [(17.0, 13.0), (34.0, 28.0), (66.0, 13.0)] {
+        let k = r.h / 96.0;
+        ui.p.fill(rect(r.x + x * k, r.y + 71.0 * k, w * k, 9.5 * k), 4.75 * k, c.accent);
     }
 }
 

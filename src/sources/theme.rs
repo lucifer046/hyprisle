@@ -3,7 +3,7 @@ use super::{thread, Msg, Post};
 use crate::config::theme_dir;
 use crate::draw::color::{readable, rgb, Color, Palette};
 use inotify::{Inotify, WatchMask};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 static STRENGTH: AtomicU32 = AtomicU32::new(0);
@@ -14,10 +14,17 @@ pub fn set_strength(v: f32) {
 fn strength() -> f32 {
     f32::from_bits(STRENGTH.load(Ordering::Relaxed))
 }
+static BLURRED: AtomicBool = AtomicBool::new(false);
+/// Whether Hyprland blurs what is behind the glass. Omarchy has that switched off, as a rule. The answer: whether that is new.
+pub fn set_blurred(v: bool) -> bool {
+    BLURRED.swap(v, Ordering::Relaxed) != v
+}
 /// `strength`: how much body the glass has.
 pub fn load(strength: f32) -> Palette {
     let text = std::fs::read_to_string(theme_dir().join("theme/colors.toml")).unwrap_or_default();
-    palette(&text, strength)
+    let mut p = palette(&text, strength);
+    p.settle(BLURRED.load(Ordering::Relaxed));
+    p
 }
 fn palette(text: &str, strength: f32) -> Palette {
     let all: toml::Table = text.parse().unwrap_or_default();
@@ -66,7 +73,7 @@ pub fn watch(post: Post) {
             let new = load(strength());
             if (new.accent, new.text, new.tint) != (last.accent, last.text, last.tint) {
                 last = new;
-                if post.send(Msg::Theme(new)).is_err() {
+                if post.send(Msg::Theme(Box::new(new))).is_err() {
                     return;
                 }
             }
@@ -82,6 +89,38 @@ mod tests {
         let p = palette("mode = \"dark\"\naccent = \"#7fbbb3\"\nbackground = \"#2d353b\"\ndark_background = \"#21272c\"\nforeground = \"#d3c6aa\"", 0.72);
         assert!(p.dark && p.text == rgb(0xd3c6aa));
         assert!(p.text.contrast(p.tint.0.alpha(1.0)) > 7.0 && p.accent.contrast(p.tint.0.alpha(1.0)) > 4.5);
+    }
+    /// All that is written on a panel, with the worst behind it, in some themes and in those that are installed here.
+    #[test]
+    fn a_panel_can_be_read_whatever_is_behind_it() {
+        let some = [
+            "",
+            "mode = \"dark\"\naccent = \"#7daea3\"\nbackground = \"#282828\"\ndark_background = \"#1e1e1e\"\nforeground = \"#d4be98\"\nred = \"#ea6962\"",
+            "mode = \"dark\"\naccent = \"#444444\"\nbackground = \"#121212\"\nforeground = \"#a4a4a8\"\nred = \"#5f1010\"",
+            "mode = \"light\"\naccent = \"#1e66f5\"\nbackground = \"#eff1f5\"\nforeground = \"#4c4f69\"\nyellow = \"#df8e1d\"\ngreen = \"#40a02b\"",
+        ];
+        let installed = std::fs::read_dir("/usr/share/omarchy/themes").into_iter().flatten().flatten().filter_map(|e| std::fs::read_to_string(e.path().join("colors.toml")).ok());
+        let on = |c: Color, below: Color| below.mix(c.alpha(1.0), c.a);
+        for text in some.map(String::from).into_iter().chain(installed) {
+            for (strength, blurred) in [(0.3, false), (0.72, false), (0.3, true), (0.72, true), (0.95, true)] {
+                let mut p = palette(&text, strength);
+                p.settle(blurred);
+                for behind in [Color::WHITE, Color::BLACK] {
+                    for glass in [p.panel.0, p.panel.1] {
+                        let glass = on(glass, behind);
+                        for below in [glass, on(p.card, glass), on(p.well, glass)] {
+                            let of = |c: Color| on(c, below).contrast(below);
+                            let all = [of(p.text), of(p.dim), of(p.faint), of(p.good), of(p.warn), of(p.bad)];
+                            let least = [5.0, 4.4, 3.4, 3.4, 3.4, 3.4];
+                            assert!(all.iter().zip(least).all(|(a, l)| *a >= l), "{all:?} blurred {blurred} strength {strength} {:?}\n{text}", p.panel);
+                        }
+                    }
+                }
+                assert!(blurred || p.panel.0.a >= 0.98 && p.panel.1.a >= 0.98, "sharp letters would shine through");
+                assert!(p.tint.0.a < 0.98, "the pills stay as they are");
+                assert!(p.faint.a < p.dim.a && p.dim.a < 0.97, "the greys can be told apart, and from the text: {} {}\n{text}", p.faint.a, p.dim.a);
+            }
+        }
     }
     #[test]
     fn a_light_theme_is_light() {
