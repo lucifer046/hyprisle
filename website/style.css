@@ -7,28 +7,28 @@
 
 /* The colours of a theme. script.js puts those of another one in their place, and because they are registered as
    colours, everything made from them fades over. */
-@property --bg { syntax: "<color>"; inherits: true; initial-value: #060b1e; }
-@property --deep { syntax: "<color>"; inherits: true; initial-value: #060b1e; }
-@property --fg { syntax: "<color>"; inherits: true; initial-value: #ffcead; }
-@property --accent { syntax: "<color>"; inherits: true; initial-value: #7d82d9; }
-@property --warm { syntax: "<color>"; inherits: true; initial-value: #eb8b54; }
-@property --sun { syntax: "<color>"; inherits: true; initial-value: #ffcead; }
+@property --bg { syntax: "<color>"; inherits: true; initial-value: #282828; }
+@property --deep { syntax: "<color>"; inherits: true; initial-value: #1e1e1e; }
+@property --fg { syntax: "<color>"; inherits: true; initial-value: #d4be98; }
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #7daea3; }
+@property --warm { syntax: "<color>"; inherits: true; initial-value: #e1875c; }
+@property --sun { syntax: "<color>"; inherits: true; initial-value: #e8c48a; }
 /* How solid a pill is. It changes while the pill grows, so it is registered too. */
 @property --solid { syntax: "<percentage>"; inherits: true; initial-value: 66%; }
 :root {
-  --bg: #060b1e;
-  --deep: #060b1e;
-  --fg: #ffcead;
-  --accent: #7d82d9;
-  --warm: #eb8b54;
-  --sun: #ffcead;
+  --bg: #282828;
+  --deep: #1e1e1e;
+  --fg: #d4be98;
+  --accent: #7daea3;
+  --warm: #e1875c;
+  --sun: #e8c48a;
   transition: --bg .45s, --deep .45s, --fg .45s, --accent .45s, --warm .45s, --sun .45s;
 
   --glass: 66%;
   --far: #fff;
   --ink: color-mix(in oklab, var(--fg) 45%, var(--far));
   --soft: color-mix(in oklab, var(--ink) 80%, var(--deep));
-  --on-accent: #0b0f22;
+  --on-accent: #161b1a;
   --quiet: color-mix(in oklab, var(--fg) 86%, var(--bg));
   --lift: color-mix(in srgb, var(--fg) 9%, transparent);
   --lift-more: color-mix(in srgb, var(--fg) 16%, transparent);

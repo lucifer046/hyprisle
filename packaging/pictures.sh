@@ -19,16 +19,16 @@ panels() {
   done
   cut "$1/note" 766x290+1237+11 "$out/letter.webp" "${as[@]}"
 }
-for theme in ethereal tokyo-night catppuccin gruvbox rose-pine matte-black; do panels "$theme" & done
+for theme in gruvbox jade-horse ristretto matte-black rose-pine tokyo-night; do panels "$theme" & done
 wait
 
 # The README shows them with something of the strip around them.
-XDG_STATE_HOME=$work/ethereal target/fast/hyprisle --render "$work/ethereal"
-cut ethereal/home 2880x1500+0+0 docs/images/hero.png -resize 1920x1000!
-cut ethereal/quick 1100x1014+1762+0 docs/images/quick.png
-cut ethereal/menu-search 1560x1118+0+0 docs/images/menu-search.png
-cut ethereal/clipboard-picture 1720x1194+488+0 docs/images/clipboard-picture.png
-cut ethereal/agents 1100x1218+1252+0 docs/images/agents.png
-cut ethereal/settings 1760x1218+468+0 docs/images/settings.png
-cut ethereal/windows 2880x1054+0+0 docs/images/windows.png
-cut ethereal/note 1100x390+1070+0 docs/images/note.png
+XDG_STATE_HOME=$work/gruvbox target/fast/hyprisle --render "$work/gruvbox"
+cut gruvbox/home 2880x1500+0+0 docs/images/hero.png -resize 1920x1000!
+cut gruvbox/quick 1100x1014+1762+0 docs/images/quick.png
+cut gruvbox/menu-search 1560x1118+0+0 docs/images/menu-search.png
+cut gruvbox/clipboard-picture 1720x1194+488+0 docs/images/clipboard-picture.png
+cut gruvbox/agents 1100x1218+1252+0 docs/images/agents.png
+cut gruvbox/settings 1760x1218+468+0 docs/images/settings.png
+cut gruvbox/windows 2880x1054+0+0 docs/images/windows.png
+cut gruvbox/note 1100x390+1070+0 docs/images/note.png

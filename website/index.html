@@ -5,14 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hyprisle: a top bar that opens up</title>
 <meta name="description" content="A strip of glass pills in place of the Omarchy bar and dock. Each pill grows into a panel. One line installs it. Free software for Hyprland, written in Rust.">
-<meta name="theme-color" content="#0d1333">
+<meta name="theme-color" content="#1e1e1e">
 <link rel="canonical" href="https://lucifer046.github.io/hyprisle/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lucifer046.github.io/hyprisle/">
 <meta property="og:title" content="Hyprisle: a top bar that opens up">
 <meta property="og:description" content="A strip of glass pills in place of the Omarchy bar and dock. Each pill grows into a panel.">
-<meta property="og:image" content="https://lucifer046.github.io/hyprisle/assets/share.jpg">
+<meta property="og:site_name" content="Hyprisle">
+<meta property="og:image" content="https://lucifer046.github.io/hyprisle/assets/preview.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Hyprisle, a top bar that opens up: the strip with the quick settings open, above an island with a lighthouse">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Hyprisle: a top bar that opens up">
+<meta name="twitter:description" content="A strip of glass pills in place of the Omarchy bar and dock. Each pill grows into a panel.">
+<meta name="twitter:image" content="https://lucifer046.github.io/hyprisle/assets/preview.jpg">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/adwaita-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -131,7 +139,7 @@
         <button data-toggle="quiet" aria-pressed="false"><svg class="i"><use href="#i-quiet"/></svg>Quiet</button>
         <button data-minutes="25"><svg class="i"><use href="#i-focus"/></svg>Focus</button>
       </div>
-      <fieldset class="themes"><legend>Theme: <span class="theme-name">Ethereal</span></legend></fieldset>
+      <fieldset class="themes"><legend>Theme: <span class="theme-name">Gruvbox</span></legend></fieldset>
     </div>
   </div>
 </header>
@@ -181,19 +189,19 @@
     <div class="stage">
       <div class="sky" aria-hidden="true"><svg class="stars" width="100%" height="100%"><use href="#stars-art"/></svg><svg class="isle" viewBox="0 0 620 240"><use href="#isle-art"/></svg><div class="sea"><svg class="glint" viewBox="0 0 620 330"><use href="#glint-art"/></svg></div></div>
       <div class="frame">
-        <figure id="p-home" data-place="528.5 455 713"><img src="assets/panels/ethereal/home.webp" width="2400" height="1272" loading="lazy" alt="The home panel with player, timer, to-dos and calendar"><figcaption data-label="Home">Player, timer, to-dos, notifications and calendar, behind the middle pill.</figcaption></figure>
-        <figure id="p-quick" data-place="964.5 383 457"><img src="assets/panels/ethereal/quick.webp" width="2400" height="845" loading="lazy" alt="Quick settings with tiles for Wi-Fi, Bluetooth, sound and power, and two sliders"><figcaption data-label="Quick settings">Network, sound, brightness, night light, screenshots and recording.</figcaption></figure>
-        <figure id="p-menu" data-place="18.5 691 509"><img src="assets/panels/ethereal/menu.webp" width="2400" height="932" loading="lazy" alt="A search that finds apps and entries of the Omarchy menu"><figcaption data-label="Menu and apps">Omarchy’s own menu and your apps, found with one search. <span class="keys"><kbd>Super</kbd> <kbd>Space</kbd></span></figcaption></figure>
-        <figure id="p-clipboard" data-place="294.5 759 547"><img src="assets/panels/ethereal/clipboard.webp" width="2400" height="995" loading="lazy" alt="The clipboard history with a large preview of a picture"><figcaption data-label="Clipboard">What you copied, with a closer look before you paste it. <span class="keys"><kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></span></figcaption></figure>
-        <figure id="p-windows" data-place="164.5 949 477"><img src="assets/panels/ethereal/windows.webp" width="2400" height="878" loading="lazy" alt="Five open windows from different workspaces, one of them chosen"><figcaption data-label="Windows">Live windows from all workspaces. Type to filter, or press a number. <span class="keys"><kbd>Alt</kbd> <kbd>Tab</kbd></span></figcaption></figure>
-        <figure id="p-note" data-place="618.5 383 145"><img src="assets/panels/ethereal/note.webp" width="2400" height="325" loading="lazy" alt="A notification with buttons to reply and to mark it as read"><figcaption data-label="Notifications">They grow out of the middle pill. One shortcut does what the newest one offers. <span class="keys"><kbd>Super</kbd> <kbd>,</kbd></span></figcaption></figure>
-        <figure id="p-agents" data-place="701.5 399 559"><img src="assets/panels/ethereal/agents.webp" width="2400" height="1015" loading="lazy" alt="Coding agents with bars for how much of each subscription is used"><figcaption data-label="Coding agents">How much of each subscription you have used, and a button to start one.</figcaption></figure>
-        <figure id="p-settings" data-place="284.5 779 559"><img src="assets/panels/ethereal/settings.webp" width="2400" height="1015" loading="lazy" alt="The settings, with pages for the look, the strip and updates"><figcaption data-label="Settings">Order the pills, change their glass and the motion. Every change applies at once.</figcaption></figure>
+        <figure id="p-home" data-place="528.5 455 713"><img src="assets/panels/gruvbox/home.webp" width="2400" height="1272" loading="lazy" alt="The home panel with player, timer, to-dos and calendar"><figcaption data-label="Home">Player, timer, to-dos, notifications and calendar, behind the middle pill.</figcaption></figure>
+        <figure id="p-quick" data-place="964.5 383 457"><img src="assets/panels/gruvbox/quick.webp" width="2400" height="845" loading="lazy" alt="Quick settings with tiles for Wi-Fi, Bluetooth, sound and power, and two sliders"><figcaption data-label="Quick settings">Network, sound, brightness, night light, screenshots and recording.</figcaption></figure>
+        <figure id="p-menu" data-place="18.5 691 509"><img src="assets/panels/gruvbox/menu.webp" width="2400" height="932" loading="lazy" alt="A search that finds apps and entries of the Omarchy menu"><figcaption data-label="Menu and apps">Omarchy’s own menu and your apps, found with one search. <span class="keys"><kbd>Super</kbd> <kbd>Space</kbd></span></figcaption></figure>
+        <figure id="p-clipboard" data-place="294.5 759 547"><img src="assets/panels/gruvbox/clipboard.webp" width="2400" height="995" loading="lazy" alt="The clipboard history with a large preview of a picture"><figcaption data-label="Clipboard">What you copied, with a closer look before you paste it. <span class="keys"><kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></span></figcaption></figure>
+        <figure id="p-windows" data-place="164.5 949 477"><img src="assets/panels/gruvbox/windows.webp" width="2400" height="878" loading="lazy" alt="Five open windows from different workspaces, one of them chosen"><figcaption data-label="Windows">Live windows from all workspaces. Type to filter, or press a number. <span class="keys"><kbd>Alt</kbd> <kbd>Tab</kbd></span></figcaption></figure>
+        <figure id="p-note" data-place="618.5 383 145"><img src="assets/panels/gruvbox/note.webp" width="2400" height="325" loading="lazy" alt="A notification with buttons to reply and to mark it as read"><figcaption data-label="Notifications">They grow out of the middle pill. One shortcut does what the newest one offers. <span class="keys"><kbd>Super</kbd> <kbd>,</kbd></span></figcaption></figure>
+        <figure id="p-agents" data-place="701.5 399 559"><img src="assets/panels/gruvbox/agents.webp" width="2400" height="1015" loading="lazy" alt="Coding agents with bars for how much of each subscription is used"><figcaption data-label="Coding agents">How much of each subscription you have used, and a button to start one.</figcaption></figure>
+        <figure id="p-settings" data-place="284.5 779 559"><img src="assets/panels/gruvbox/settings.webp" width="2400" height="1015" loading="lazy" alt="The settings, with pages for the look, the strip and updates"><figcaption data-label="Settings">Order the pills, change their glass and the motion. Every change applies at once.</figcaption></figure>
       </div>
     </div>
     <div class="told">
       <p class="about" id="about" aria-live="polite"></p>
-      <fieldset class="themes"><legend>Drawn in <span class="theme-name">Ethereal</span></legend></fieldset>
+      <fieldset class="themes"><legend>Drawn in <span class="theme-name">Gruvbox</span></legend></fieldset>
     </div>
   </section>
 
@@ -222,7 +230,7 @@
         </label>
       </div>
       <div class="tile-read">
-        <div class="page" aria-hidden="true"><img src="assets/panels/ethereal/letter.webp" width="766" height="290" loading="lazy" alt=""></div>
+        <div class="page" aria-hidden="true"><img src="assets/panels/gruvbox/letter.webp" width="766" height="290" loading="lazy" alt=""></div>
         <h3>You can read every panel</h3>
         <p>Only the pills are clear. A panel is solid enough for its text, whatever lies behind it and whether Hyprland blurs or not.</p>
       </div>

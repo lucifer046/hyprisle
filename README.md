@@ -8,9 +8,9 @@
 
 For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in Rust, drawn on the graphics chip.
 
-[![Release](https://img.shields.io/github/v/release/lucifer046/hyprisle?color=7d82d9&label=release)](https://github.com/lucifer046/hyprisle/releases/latest)
+[![Release](https://img.shields.io/github/v/release/lucifer046/hyprisle?color=7daea3&label=release)](https://github.com/lucifer046/hyprisle/releases/latest)
 [![Checks](https://img.shields.io/github/actions/workflow/status/lucifer046/hyprisle/ci.yml?branch=main&label=checks)](https://github.com/lucifer046/hyprisle/actions/workflows/ci.yml)
-[![Licence](https://img.shields.io/badge/licence-GPL--3.0-eb8b54)](LICENSE)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-e1875c)](LICENSE)
 
 **[Website](https://lucifer046.github.io/hyprisle/)** · [Install](#install) · [Features](#features) · [Use](#use) · [Settings](#settings) · [Updates](#updates) · [Privacy](#privacy) · [Contribute](#contribute)
 

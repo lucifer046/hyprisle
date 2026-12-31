@@ -273,15 +273,15 @@ slide('#glass', v => document.documentElement.style.setProperty('--glass', `${v}
 
 /* --- themes, with the colours Omarchy has for them: window, darker, text, accent, and what the sky is lit with --- */
 const THEMES = {
-  Ethereal: ['#060b1e', '#060b1e', '#ffcead', '#7d82d9', '#eb8b54', '#ffcead'],
-  'Tokyo Night': ['#1a1b26', '#13141c', '#c0caf5', '#7aa2f7', '#f7768e', '#ffd2b8'],
-  Catppuccin: ['#1e1e2e', '#161622', '#cdd6f4', '#89b4fa', '#f5c2e7', '#f9e2af'],
   Gruvbox: ['#282828', '#1e1e1e', '#d4be98', '#7daea3', '#e1875c', '#e8c48a'],
-  'Rosé Pine': ['#faf4ed', '#ede7e1', '#575279', '#4a7f89', '#ea9d34', '#fff3dc'],
+  'Jade Horse': ['#142620', '#0f1e19', '#dfede5', '#8bcbb1', '#d2ab8d', '#f0dfae'],
+  Ristretto: ['#2c2525', '#211b1b', '#e6d9db', '#f38d70', '#fd6883', '#f9cc6c'],
   'Matte Black': ['#121212', '#0d0d0d', '#d6d6d6', '#e68e0d', '#d35f5f', '#ffc107'],
+  'Rosé Pine': ['#faf4ed', '#ede7e1', '#575279', '#4a7f89', '#ea9d34', '#fff3dc'],
+  'Tokyo Night': ['#1a1b26', '#13141c', '#c0caf5', '#7aa2f7', '#f7768e', '#ffd2b8'],
 };
 const COLOURS = ['--bg', '--deep', '--fg', '--accent', '--warm', '--sun'];
-let theme = 'ethereal';
+let theme = 'gruvbox';
 const slug = title => title.toLowerCase().replace('é', 'e').replace(' ', '-');
 const pictures = () => $$('.stage img, .page img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
 function wear(title) {
@@ -298,7 +298,7 @@ for (const box of $$('.themes')) for (const [title, colours] of Object.entries(T
   b.type = 'button';
   b.title = title;
   b.setAttribute('aria-label', title);
-  b.setAttribute('aria-pressed', String(title === 'Ethereal'));
+  b.setAttribute('aria-pressed', String(title === 'Gruvbox'));
   ['--a', '--b', '--c'].forEach((v, i) => b.style.setProperty(v, colours[[0, 3, 5][i]]));
   if ('large' in box.dataset) b.innerHTML = '<i></i><i></i><i></i>';
   if ('large' in box.dataset) b.style.setProperty('--c', colours[4]);
