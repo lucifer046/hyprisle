@@ -2,6 +2,11 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.2
+
+- The logo is green now, in the colours of Gruvbox
+- An update brings the new icon for the menu too, about half a minute after it has started. Until now only the installer did
+
 ## 0.2.1
 
 - Panels and notifications can be read whatever is behind them, also where Hyprland blurs nothing, as Omarchy has it. The pills stay as clear as they were

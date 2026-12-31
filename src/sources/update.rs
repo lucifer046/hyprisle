@@ -1,7 +1,7 @@
 //! New versions, from the releases on GitHub. One is fetched, compared with the sum GitHub keeps, and started once to see
 //! that it runs here, before it takes the place of this one. The one before is kept until the new one has been up for a while.
 use super::{run, thread, Msg, Post};
-use crate::config::state_dir;
+use crate::config::{data_dir, state_dir};
 use crate::logic::i18n::tr;
 use crate::logic::release::{self, Memory, News, Release, Version, LARGEST};
 use crate::logic::store;
@@ -88,6 +88,19 @@ pub fn proved() {
         let _ = store::save(&memory(), &m);
     }
     let _ = std::fs::remove_file(before());
+    if let Some(all) = data_dir().parent() {
+        renew_icon(&all.join("icons/hicolor/scalable/apps/hyprisle.svg"));
+    }
+}
+/// An update brings only the program, so the icon beside it comes from in here. The installer has put it there. If it is
+/// gone, or somebody has another one, it stays that way.
+fn renew_icon(at: &Path) {
+    const ICON: &str = include_str!("../../packaging/hyprisle.svg");
+    const OURS: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><defs><linearGradient id="g""#;
+    let own_file = at.symlink_metadata().is_ok_and(|m| m.is_file());
+    if own_file && std::fs::read_to_string(at).is_ok_and(|old| old != ICON && old.starts_with(OURS)) {
+        let _ = store::write_atomic(at, ICON.as_bytes());
+    }
 }
 /// Whether somebody should hear about this version. Only once.
 pub fn tell(v: Version) -> bool {
@@ -242,6 +255,21 @@ mod tests {
         let p = std::env::temp_dir().join(format!("hyprisle-{name}-{}", std::process::id()));
         std::fs::write(&p, text).unwrap();
         p
+    }
+    /// Only an icon of ours becomes the new one.
+    #[test]
+    fn an_update_brings_its_icon() {
+        let new = include_str!("../../packaging/hyprisle.svg");
+        let old = new.replace("#26302d", "#1b2060");
+        assert_ne!(old, new);
+        for (there, then) in [(old.as_str(), new), (new, new), ("<svg>of somebody</svg>", "<svg>of somebody</svg>")] {
+            let p = script("icon", there);
+            renew_icon(&p);
+            assert_eq!(std::fs::read_to_string(&p).unwrap(), then);
+            std::fs::remove_file(&p).unwrap();
+            renew_icon(&p);
+            assert!(!p.exists());
+        }
     }
     /// Something that is not the program, or another version of it than it should be, is not let in.
     #[test]
