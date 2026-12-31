@@ -51,7 +51,7 @@ curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash
 ```
 
 This downloads the newest version, compares it with GitHub's checksum, puts it in `~/.local/bin`, and starts it now and at every
-login. It asks before it installs missing packages. The Omarchy bar and dock are only hidden, never removed. You can
+login. Missing packages are installed with pacman, which may ask for your password. The Omarchy bar and dock are only hidden, never removed. You can
 [read the script](install.sh) first.
 
 <details>

@@ -172,7 +172,7 @@ function tick() {
 
 /* --- player and timer, both shown in the middle pill --- */
 let told = '', telling = 0, quiet = false;
-const mark = $('.mark');
+const mark = $('.mark'), logo = $('.logo');
 // The middle pill says for a moment what happened.
 function tell(text) {
   clearTimeout(telling);
@@ -188,6 +188,7 @@ function name() {
   const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
   label.textContent = told || over || (ends ? minutes(left) : playing ? 'Clair de Lune' : section);
   mark.toggleAttribute('hidden', !told && !quiet);
+  logo.toggleAttribute('hidden', !mark.hasAttribute('hidden') || !!playing || label.textContent !== 'Hyprisle');
   icon(mark, told ? 'check' : 'quiet');
   $('.timer .left').textContent = ends ? minutes(left) : 'Timer';
 }
@@ -282,7 +283,7 @@ const THEMES = {
 const COLOURS = ['--bg', '--deep', '--fg', '--accent', '--warm', '--sun'];
 let theme = 'ethereal';
 const slug = title => title.toLowerCase().replace('é', 'e').replace(' ', '-');
-const pictures = () => $$('.frame img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
+const pictures = () => $$('.stage img, .page img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
 function wear(title) {
   theme = slug(title);
   COLOURS.forEach((v, i) => document.documentElement.style.setProperty(v, THEMES[title][i]));
@@ -299,28 +300,52 @@ for (const box of $$('.themes')) for (const [title, colours] of Object.entries(T
   b.setAttribute('aria-label', title);
   b.setAttribute('aria-pressed', String(title === 'Ethereal'));
   ['--a', '--b', '--c'].forEach((v, i) => b.style.setProperty(v, colours[[0, 3, 5][i]]));
+  if ('large' in box.dataset) b.innerHTML = '<i></i><i></i><i></i>';
+  if ('large' in box.dataset) b.style.setProperty('--c', colours[4]);
   b.addEventListener('click', () => { wear(title); tell(title); done('theme'); });
   box.append(b);
 }
 
-/* --- pictures of the panels: one frame that takes the size of what it shows --- */
+/* --- the desktop with the panels: the strip of each picture, and one frame that goes where its panel is --- */
 const stage = $('.stage'), shape = $('.frame'), figures = $$('.frame figure'), tabs = $('.tabs');
-const draw = () => {
+const SCREEN = 1440, TOP = 5.5, ROUND = 28; // the pictures show a screen this wide; the rest is in the program's units
+const [from, wide, high] = [0, 0, 0].map(v => new Spring(v, () => {
+  shape.style.translate = `${from.x}px ${TOP * scale}px`;
   shape.style.width = `${wide.x}px`;
   shape.style.height = `${high.x}px`;
-};
-const wide = new Spring(0, draw), high = new Spring(0, draw);
-let shown = figures[0];
+}));
+let shown = figures[0], scale = 1;
 const chosen = marker($('.marker', tabs));
+// The pills around the panel, which is cut out of them.
+const strips = figures.map(f => {
+  const i = $('img', f).cloneNode();
+  i.className = 'around';
+  i.alt = '';
+  stage.insertBefore(i, shape);
+  return i;
+});
+// Where a panel is. On a narrow screen it is in the middle, and the strip goes on at both sides.
 const fit = f => {
-  const [w, h] = f.dataset.size.split('x').map(Number), k = Math.min(1, stage.clientWidth / w);
-  return [w * k, h * k];
+  const [x, w, h] = f.dataset.place.split(' ').map(Number), all = stage.clientWidth;
+  const k = all < 700 ? Math.min(1, (all - 16) / w, (stage.clientHeight - 20) / h) : Math.min(all / SCREEN, (stage.clientHeight - 14) / (h + TOP));
+  const left = all < 700 ? (all - w * k) / 2 - x * k : (all - SCREEN * k) / 2;
+  return { x, w, h, k, left };
 };
+function lay(f, i) {
+  const { x, w, h, k, left } = fit(f);
+  // The corners below are round, and what is outside of them belongs to the shadow.
+  const [a, b, y, c] = [x, x + w, TOP + h, 16].map(v => v * k);
+  Object.assign(f.style, { width: `${w * k}px`, height: `${h * k}px`, borderRadius: `${ROUND * k}px` });
+  Object.assign($('img', f).style, { width: `${SCREEN * k}px`, left: `${-x * k}px`, top: `${-TOP * k}px` });
+  Object.assign(strips[i].style, { width: `${SCREEN * k}px`, height: 'auto', left: `${left}px`, clipPath: `polygon(0 0, ${a}px 0, ${a}px ${y - c}px, ${a + c}px ${y}px, ${b - c}px ${y}px, ${b}px ${y - c}px, ${b}px 0, 100% 0, 100% 100%, 0 100%)` });
+}
 function pick(f, spring) {
   shown = f;
-  const [w, h] = fit(f);
-  if (spring) { wide.go(w, spring); high.go(h, spring); } else { wide.jump(w); high.jump(h); }
-  figures.forEach(o => o.classList.toggle('on', o === f));
+  const { x, w, h, k, left } = fit(f);
+  scale = k;
+  shape.style.borderRadius = `${ROUND * k}px`;
+  [[from, left + x * k], [wide, w * k], [high, h * k]].forEach(([s, v]) => (spring ? s.go(v, spring) : s.jump(v)));
+  figures.forEach((o, i) => { o.classList.toggle('on', o === f); strips[i].classList.toggle('on', o === f); });
   $$('button', tabs).forEach((b, i) => {
     const on = figures[i] === f;
     b.setAttribute('aria-selected', String(on));
@@ -339,7 +364,7 @@ figures.forEach((f, i) => {
   f.setAttribute('aria-labelledby', b.id);
   b.addEventListener('click', () => {
     pick(f, GROW);
-    // On a phone the names are in one row that scrolls.
+    // On a small screen the names are in a row that scrolls.
     tabs.scrollTo({ left: b.offsetLeft - (tabs.clientWidth - b.offsetWidth) / 2, behavior: still.matches ? 'auto' : 'smooth' });
   });
   b.addEventListener('keydown', e => {
@@ -353,8 +378,7 @@ figures.forEach((f, i) => {
   tabs.append(b);
 });
 new ResizeObserver(() => {
-  figures.forEach(f => { f.style.width = `${fit(f)[0]}px`; });
-  stage.style.height = `${Math.max(...figures.map(f => fit(f)[1]))}px`;
+  figures.forEach(lay);
   pick(shown);
 }).observe(stage);
 

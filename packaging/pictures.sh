@@ -8,25 +8,22 @@ trap 'rm -rf "$work"' EXIT
 
 cut() { magick "$work/$1.png" -crop "$2" +repage "${@:4}" "$3"; }
 
-# The website shows each panel in the themes that can be chosen there. The places are those of `--render`.
+# The website shows the strip with each panel open, on a desktop of its own and in the themes that can be chosen there.
 panels() {
-  local out=website/assets/panels/$1 as=(-quality 84 -define webp:method=6)
+  local out=website/assets/panels/$1 as=(-quality 86 -define webp:method=6 -define webp:alpha-quality=90) view
   mkdir -p "$out" "$work/$1/omarchy/current/theme"
   cp "/usr/share/omarchy/themes/$1/colors.toml" "$work/$1/omarchy/current/theme/"
-  XDG_STATE_HOME=$work/$1 target/fast/hyprisle --render "$work/$1"
-  cut "$1/home" 910x1426+1057+11 "$out/home.webp" -resize 766x "${as[@]}"
-  cut "$1/quick" 766x914+1929+11 "$out/quick.webp" "${as[@]}"
-  cut "$1/menu-search" 1382x1018+37+11 "$out/menu.webp" "${as[@]}"
-  cut "$1/clipboard-picture" 1518x1094+589+11 "$out/clipboard.webp" "${as[@]}"
-  cut "$1/agents" 798x1118+1403+11 "$out/agents.webp" "${as[@]}"
-  cut "$1/settings" 1558x1118+569+11 "$out/settings.webp" "${as[@]}"
-  cut "$1/windows" 1898x954+329+11 "$out/windows.webp" "${as[@]}"
-  cut "$1/note" 766x290+1237+11 "$out/note.webp" "${as[@]}"
+  XDG_STATE_HOME=$work/$1 target/fast/hyprisle --render "$work/$1" clear
+  for view in home quick menu-search clipboard-picture agents settings windows note; do
+    magick "$work/$1/$view.png" -resize 2400x "${as[@]}" "$out/${view%-*}.webp"
+  done
+  cut "$1/note" 766x290+1237+11 "$out/letter.webp" "${as[@]}"
 }
 for theme in ethereal tokyo-night catppuccin gruvbox rose-pine matte-black; do panels "$theme" & done
 wait
 
 # The README shows them with something of the strip around them.
+XDG_STATE_HOME=$work/ethereal target/fast/hyprisle --render "$work/ethereal"
 cut ethereal/home 2880x1500+0+0 docs/images/hero.png -resize 1920x1000!
 cut ethereal/quick 1100x1014+1762+0 docs/images/quick.png
 cut ethereal/menu-search 1560x1118+0+0 docs/images/menu-search.png

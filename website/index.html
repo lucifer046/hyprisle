@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hyprisle: a top bar that opens up</title>
-<meta name="description" content="A strip of glass pills in place of the Omarchy bar. Each pill grows into a panel. One line installs it. Free software for Hyprland, written in Rust.">
+<meta name="description" content="A strip of glass pills in place of the Omarchy bar and dock. Each pill grows into a panel. One line installs it. Free software for Hyprland, written in Rust.">
 <meta name="theme-color" content="#0d1333">
 <link rel="canonical" href="https://lucifer046.github.io/hyprisle/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lucifer046.github.io/hyprisle/">
 <meta property="og:title" content="Hyprisle: a top bar that opens up">
-<meta property="og:description" content="A strip of glass pills in place of the Omarchy bar. Each pill grows into a panel.">
+<meta property="og:description" content="A strip of glass pills in place of the Omarchy bar and dock. Each pill grows into a panel.">
 <meta property="og:image" content="https://lucifer046.github.io/hyprisle/assets/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -76,7 +76,7 @@
       <button class="opener" aria-expanded="false" aria-controls="panel-home" aria-label="Home panel">
         <span class="bars" hidden><i></i><i></i><i></i><i></i></span>
         <svg class="i mark" hidden><use href="#i-check"/></svg>
-        <span class="now">Hyprisle</span>
+        <img class="logo" src="assets/icon.svg" width="24" height="24" alt=""><span class="now">Hyprisle</span>
       </button>
     </div>
     <div class="panel" id="panel-home" role="region" aria-label="Home panel" style="--w:392px">
@@ -125,7 +125,7 @@
         <button class="tile" data-toggle="power" aria-pressed="false"><span class="dot"><svg class="i"><use href="#i-power"/></svg></span><span><strong>Power</strong><small>Balanced</small></span><svg class="i more"><use href="#i-more"/></svg></button>
       </div>
       <label class="slider"><svg class="i"><use href="#i-sun"/></svg><input type="range" id="brightness" min="20" max="100" value="100" aria-label="Brightness"><output>100%</output></label>
-      <label class="slider"><svg class="i"><use href="#i-glass"/></svg><input type="range" id="glass" min="20" max="100" value="66" aria-label="How solid the glass is"><output>66%</output></label>
+      <label class="slider"><svg class="i"><use href="#i-glass"/></svg><input type="range" id="glass" min="20" max="100" value="66" aria-label="How solid the pills are"><output>66%</output></label>
       <div class="small-tiles">
         <button data-toggle="night" aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg>Night light</button>
         <button data-toggle="quiet" aria-pressed="false"><svg class="i"><use href="#i-quiet"/></svg>Quiet</button>
@@ -138,22 +138,33 @@
 
 <main id="main">
   <section id="top" class="hero" data-name="Hyprisle">
-    <svg class="stars" aria-hidden="true" width="100%" height="100%"><g><circle cx="7%" cy="21%" r="1.2"/><circle cx="16%" cy="12%" r="1"/><circle cx="24%" cy="27%" r="1.5"/><circle cx="33%" cy="15%" r="1"/><circle cx="41%" cy="31%" r="1"/><circle cx="47%" cy="19%" r="1.6"/><circle cx="55%" cy="35%" r="1.1"/><circle cx="61%" cy="14%" r="1"/><circle cx="68%" cy="26%" r="1.4"/><circle cx="77%" cy="17%" r="1"/><circle cx="84%" cy="32%" r="1.2"/><circle cx="92%" cy="22%" r="1.6"/></g></svg>
+    <svg class="stars" aria-hidden="true" width="100%" height="100%"><g id="stars-art"><circle cx="45.33%" cy="55.5%" r="1.1" opacity="0.43"/><circle cx="50.77%" cy="58.04%" r="0.5" opacity="0.56"/><circle cx="47.62%" cy="60.48%" r="0.5" opacity="0.26"/><circle cx="30.73%" cy="12.34%" r="1.1" opacity="0.86"/><circle cx="63.18%" cy="58.78%" r="0.6" opacity="0.62"/><circle cx="65.08%" cy="60.63%" r="0.5" opacity="0.47"/><circle cx="82.51%" cy="9.81%" r="0.5" opacity="0.44"/><circle cx="24.71%" cy="6.77%" r="0.6" opacity="0.54"/><circle cx="58.91%" cy="21.97%" r="0.5" opacity="0.66"/><circle cx="49.98%" cy="64.95%" r="0.6" opacity="0.46"/><circle cx="40.86%" cy="54.72%" r="1.1" opacity="0.27"/><circle cx="25.89%" cy="73.74%" r="0.7" opacity="0.29"/><circle cx="7.88%" cy="74.5%" r="0.6" opacity="0.22"/><circle cx="29.51%" cy="10.15%" r="0.5" opacity="0.84"/><circle cx="1.05%" cy="23.29%" r="0.5" opacity="0.56"/><circle cx="97.08%" cy="40.56%" r="0.5" opacity="0.54"/><circle cx="20.45%" cy="66.09%" r="0.6" opacity="0.24"/><circle cx="33.59%" cy="92.7%" r="1.1" opacity="0.4"/><circle cx="14.19%" cy="69.05%" r="0.5" opacity="0.22"/><circle cx="79.11%" cy="20.35%" r="0.7" opacity="0.41"/><circle cx="50.87%" cy="94.65%" r="1.1" opacity="0.18"/><circle cx="64.08%" cy="14.72%" r="0.6" opacity="0.9"/><circle cx="1.05%" cy="83.52%" r="1.1" opacity="0.35"/><circle cx="98.79%" cy="5.81%" r="0.5" opacity="0.58"/><circle cx="84.73%" cy="63.05%" r="0.5" opacity="0.23"/><circle cx="15.34%" cy="44.62%" r="0.5" opacity="0.61"/><circle cx="33.24%" cy="31.26%" r="0.5" opacity="0.32"/><circle cx="21.46%" cy="62.57%" r="0.5" opacity="0.45"/><circle cx="37.43%" cy="45.7%" r="0.7" opacity="0.47"/><circle cx="57.31%" cy="83.72%" r="0.5" opacity="0.36"/><circle cx="31.46%" cy="25.01%" r="0.7" opacity="0.43"/><circle cx="19.6%" cy="72.03%" r="0.7" opacity="0.26"/><circle cx="94.11%" cy="85.16%" r="0.7" opacity="0.19"/><circle cx="5.65%" cy="14.03%" r="0.7" opacity="0.89"/><circle cx="24.36%" cy="68.82%" r="0.6" opacity="0.36"/><circle cx="89.67%" cy="49.17%" r="0.7" opacity="0.32"/><circle cx="71.59%" cy="10.33%" r="0.5" opacity="0.62"/><circle cx="65.04%" cy="60.66%" r="0.5" opacity="0.33"/><circle cx="90.9%" cy="22.77%" r="0.5" opacity="0.34"/><circle cx="41.32%" cy="26.91%" r="0.5" opacity="0.39"/><circle cx="37.14%" cy="56.64%" r="0.5" opacity="0.26"/><circle cx="14.56%" cy="45.43%" r="0.6" opacity="0.56"/><circle cx="68.74%" cy="57.77%" r="0.5" opacity="0.47"/><circle cx="91.51%" cy="47.68%" r="0.6" opacity="0.57"/><circle cx="95.35%" cy="5.96%" r="0.9" opacity="0.38"/><circle cx="7.59%" cy="32.62%" r="0.5" opacity="0.8"/><circle cx="8.38%" cy="54.24%" r="0.9" opacity="0.25"/><circle cx="92.75%" cy="71.82%" r="0.5" opacity="0.48"/><circle cx="90.67%" cy="36.37%" r="0.9" opacity="0.51"/><circle cx="8.61%" cy="82.87%" r="1.1" opacity="0.18"/><circle cx="49.99%" cy="5.34%" r="0.9" opacity="0.58"/><circle cx="58.1%" cy="60.02%" r="0.5" opacity="0.26"/><circle cx="12.33%" cy="27.66%" r="0.6" opacity="0.68"/><circle cx="39.07%" cy="71.62%" r="0.7" opacity="0.36"/><circle cx="46.34%" cy="53.8%" r="0.7" opacity="0.56"/><circle cx="3.92%" cy="59.32%" r="0.6" opacity="0.23"/><circle cx="94.82%" cy="14.39%" r="1.1" opacity="0.68"/><circle cx="91.21%" cy="27.54%" r="0.5" opacity="0.49"/><circle cx="15.04%" cy="60.28%" r="0.7" opacity="0.29"/><circle cx="89.76%" cy="64.72%" r="0.6" opacity="0.4"/><circle cx="24.67%" cy="41.24%" r="0.6" opacity="0.36"/><circle cx="43.23%" cy="78.15%" r="0.5" opacity="0.47"/><circle cx="38.67%" cy="57.65%" r="0.6" opacity="0.31"/><circle cx="14.19%" cy="36.27%" r="1.1" opacity="0.29"/><circle cx="7.29%" cy="94.19%" r="1.1" opacity="0.19"/><circle cx="45.16%" cy="29.31%" r="0.5" opacity="0.73"/><circle cx="38.49%" cy="51.84%" r="0.9" opacity="0.38"/><circle cx="83.23%" cy="94.35%" r="0.6" opacity="0.23"/><circle cx="82.22%" cy="29.59%" r="0.7" opacity="0.31"/><circle cx="70.45%" cy="56.49%" r="0.6" opacity="0.5"/><circle cx="56.28%" cy="62.97%" r="0.6" opacity="0.39"/><circle cx="3.42%" cy="80.33%" r="0.5" opacity="0.43"/><circle cx="79.09%" cy="94.53%" r="0.5" opacity="0.26"/><circle cx="62.74%" cy="64.26%" r="1.1" opacity="0.35"/><svg x="8%" y="34%" overflow="visible"><path d="M0-6Q.4-.4 6 0 .4.4 0 6-.4.4-6 0-.4-.4 0-6z"/></svg><svg x="29%" y="17%" overflow="visible"><path d="M0-5Q.4-.4 5 0 .4.4 0 5-.4.4-5 0-.4-.4 0-5z"/></svg><svg x="52%" y="30%" overflow="visible"><path d="M0-7Q.4-.4 7 0 .4.4 0 7-.4.4-7 0-.4-.4 0-7z"/></svg><svg x="74%" y="20%" overflow="visible"><path d="M0-5Q.4-.4 5 0 .4.4 0 5-.4.4-5 0-.4-.4 0-5z"/></svg><svg x="91%" y="42%" overflow="visible"><path d="M0-6Q.4-.4 6 0 .4.4 0 6-.4.4-6 0-.4-.4 0-6z"/></svg></g></svg>
     <h1>A top bar that opens&nbsp;up.</h1>
     <div class="shore">
       <svg class="isle" viewBox="0 0 620 240" aria-hidden="true">
         <defs>
-          <radialGradient id="glow"><stop offset="0" stop-color="var(--warm)" stop-opacity=".75"/><stop offset=".45" stop-color="var(--warm)" stop-opacity=".26"/><stop offset="1" stop-color="var(--warm)" stop-opacity="0"/></radialGradient>
-          <radialGradient id="lamp"><stop offset="0" stop-color="var(--sun)"/><stop offset=".25" stop-color="var(--sun)" stop-opacity=".5"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient>
-          <linearGradient id="beam" x1="1" x2="0"><stop offset="0" stop-color="var(--sun)" stop-opacity=".42"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></linearGradient>
-          <clipPath id="above"><path d="M-700-600h1700v840H-700z"/></clipPath>
+          <radialGradient id="glow"><stop offset="0" stop-color="var(--warm)" stop-opacity=".78"/><stop offset=".4" stop-color="var(--warm)" stop-opacity=".25"/><stop offset="1" stop-color="var(--warm)" stop-opacity="0"/></radialGradient>
+          <linearGradient id="disc" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--sun)"/><stop offset="1" stop-color="color-mix(in oklab, var(--sun) 55%, var(--warm))"/></linearGradient>
+          <linearGradient id="beam" x1="1" x2="0"><stop offset="0" stop-color="var(--sun)" stop-opacity=".5"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></linearGradient>
+          <linearGradient id="lit" gradientUnits="userSpaceOnUse" x1="188" x2="470"><stop offset="0" stop-color="var(--sun)"/><stop offset=".45" stop-color="var(--sun)" stop-opacity=".7"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></linearGradient>
+          <linearGradient id="slope" x1="0" x2=".6" y1="0" y2="1"><stop offset="0" stop-color="color-mix(in oklab, var(--shade) 84%, var(--warm))"/><stop offset=".55" stop-color="var(--shade)"/></linearGradient>
+          <clipPath id="above"><path d="M-900-600h1900v840H-900z"/></clipPath>
         </defs>
-        <g clip-path="url(#above)"><ellipse cx="176" cy="240" rx="560" ry="300" fill="url(#glow)"/><circle cx="176" cy="226" r="78" fill="var(--sun)"/></g>
-        <path class="far" d="M-250 240c30-14 62-20 96-20 42 0 60 12 104 20zM20 240c40-34 84-62 134-62 46 0 74 30 118 34 50 4 82-40 132-44 70-6 130 34 216 30v42z"/>
-        <path class="near" d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26z"/>
-        <g class="lighthouse"><path class="light" d="M333 92 20 40v78l313-20z" fill="url(#beam)"/><circle class="light" cx="339" cy="95" r="34" fill="url(#lamp)"/><path class="near" d="m331 136 3-34h10l3 34zM332 100h14v3h-14zM334 91l5-6 5 6z"/><rect class="light" x="335.5" y="92" width="7" height="7" rx="1.5" fill="var(--sun)"/><path class="lens" d="M335.500 92h7v7h-7z"/></g>
+        <g id="isle-art">
+          <g clip-path="url(#above)"><ellipse cx="176" cy="240" rx="560" ry="300" fill="url(#glow)"/><g class="rings"><circle cx="176" cy="226" r="92" opacity="0.6"/><circle cx="176" cy="226" r="110" opacity="0.42"/><circle cx="176" cy="226" r="132" opacity="0.3"/><circle cx="176" cy="226" r="158" opacity="0.21"/><circle cx="176" cy="226" r="189" opacity="0.15"/><circle cx="176" cy="226" r="226" opacity="0.1"/><circle cx="176" cy="226" r="270" opacity="0.07"/></g><circle cx="176" cy="226" r="78" fill="url(#disc)"/></g>
+          <path class="far" d="M-250 240c30-14 62-20 96-20 42 0 60 12 104 20zM20 240c40-34 84-62 134-62 46 0 74 30 118 34 50 4 82-40 132-44 70-6 130 34 216 30v42z"/>
+          <g class="contour"><path d="M20 240c40-34 84-62 134-62 46 0 74 30 118 34" transform="matrix(0.8 0 0 0.76 30.0 57.6)"/><path d="M20 240c40-34 84-62 134-62 46 0 74 30 118 34" transform="matrix(0.6 0 0 0.52 60.0 115.2)"/><path d="M20 240c40-34 84-62 134-62 46 0 74 30 118 34" transform="matrix(0.4 0 0 0.3 90.0 168.0)"/><path d="M-250 240c30-14 62-20 96-20 42 0 60 12 104 20" transform="matrix(0.66 0 0 0.55 -52.4 108.0)"/><path d="M272 212c50 4 82-40 132-44 70-6 130 34 216 30" transform="matrix(1 0 0 0.8 0.0 48.0)"/><path d="M272 212c50 4 82-40 132-44 70-6 130 34 216 30" transform="matrix(1 0 0 0.6 0.0 96.0)"/></g>
+          <path class="crest" d="M20 240c40-34 84-62 134-62 46 0 74 30 118 34M-250 240c30-14 62-20 96-20 42 0 60 12 104 20"/>
+          <g class="lighthouse"><path class="light" d="M334 94-20 34v98l354-32z" fill="url(#beam)"/><path class="light edge" d="M334 94-20 34M334 100l-354 32"/><circle class="light halo" cx="339" cy="97" r="17"/><circle class="light halo" cx="339" cy="97" r="29" opacity=".5"/>
+            <path class="tower" d="m330.5 137 3.2-32h10.6l3.2 32z"/><path class="band" d="m332.7 115.5.7-6.5h11.2l.7 6.5zM331.400 128.5l.7-6.5h13.8l.7 6.5z"/><path class="tower" d="M330 102.5h18v2.5h-18zM334.5 91.5 339 85l4.5 6.5zM338.6 81h.8v5h-.8z"/><path class="rail" d="M330.5 102.5v-3.5h17v3.5M334.5 99v3.5M343.5 99v3.5"/><path class="light" fill="var(--sun)" d="M335 92.5h8v9.5h-8z"/><path class="lens" d="M335 92.5h8v9.5h-8z"/><path class="rail" d="M339 92v10"/></g>
+          <path class="near" d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26z"/>
+          <g class="contour"><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.9 0 0 0.87 34.2 31.2)"/><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.79 0 0 0.74 71.8 62.4)"/><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.67 0 0 0.61 112.9 93.6)"/><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.55 0 0 0.48 153.9 124.8)"/><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.42 0 0 0.35 198.4 156.0)"/><path d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26" transform="matrix(0.28 0 0 0.22 246.2 187.2)"/></g>
+          <path class="crest lit" d="M188 240c34-20 58-78 112-104 24-12 58-14 84 0 38 20 54 62 96 78 40 15 84 12 140 26"/>
+        </g>
+        <path class="horizon" d="M-1200 240h1900"/>
       </svg>
-      <svg class="glint" viewBox="0 0 620 330" aria-hidden="true"><g><rect x="86" y="10" width="180" height="9" rx="4.5"/><rect x="112" y="31" width="146" height="9" rx="4.5"/><rect x="74" y="52" width="96" height="9" rx="4.5"/><rect x="182" y="52" width="58" height="9" rx="4.5"/><rect x="124" y="75" width="112" height="9" rx="4.5"/><rect x="108" y="99" width="54" height="9" rx="4.5"/><rect x="174" y="99" width="66" height="9" rx="4.5"/><rect x="138" y="125" width="80" height="9" rx="4.5"/><rect x="152" y="153" width="40" height="9" rx="4.5"/><rect x="160" y="184" width="52" height="9" rx="4.5"/><rect x="150" y="218" width="26" height="9" rx="4.5"/></g><path class="shade" d="M210 0h400c-60 14-90 16-130 34-30 14-60 40-110 40-60 0-110-50-160-74z"/></svg>
+      <svg class="water" aria-hidden="true" width="100%" height="100%"><line x1="65.45%" x2="68.5%" y1="5" y2="5" opacity="0.55"/><line x1="14.87%" x2="16.48%" y1="5" y2="5" opacity="0.55"/><line x1="68.42%" x2="71.32%" y1="5" y2="5" opacity="0.42"/><line x1="50.97%" x2="59.91%" y1="10.38" y2="10.38" opacity="0.56"/><line x1="96.68%" x2="99.48%" y1="10.38" y2="10.38" opacity="0.78"/><line x1="66.98%" x2="70.29%" y1="10.38" y2="10.38" opacity="0.5"/><line x1="86.26%" x2="90.85%" y1="10.38" y2="10.38" opacity="0.53"/><line x1="59.55%" x2="68.4%" y1="16.15" y2="16.15" opacity="0.48"/><line x1="53.88%" x2="62.48%" y1="16.15" y2="16.15" opacity="0.74"/><line x1="91.43%" x2="96.71%" y1="16.15" y2="16.15" opacity="0.65"/><line x1="6.9%" x2="15.58%" y1="22.36" y2="22.36" opacity="0.73"/><line x1="89.42%" x2="92.06%" y1="22.36" y2="22.36" opacity="0.39"/><line x1="36.02%" x2="38.37%" y1="22.36" y2="22.36" opacity="0.43"/><line x1="23.19%" x2="30.84%" y1="29.04" y2="29.04" opacity="0.24"/><line x1="47.47%" x2="49.45%" y1="29.04" y2="29.04" opacity="0.44"/><line x1="39.14%" x2="43.1%" y1="29.04" y2="29.04" opacity="0.79"/><line x1="18.83%" x2="27.73%" y1="29.04" y2="29.04" opacity="0.49"/><line x1="14.29%" x2="18.86%" y1="36.22" y2="36.22" opacity="0.7"/><line x1="11.05%" x2="14.03%" y1="36.22" y2="36.22" opacity="0.54"/><line x1="69.36%" x2="78.24%" y1="36.22" y2="36.22" opacity="0.64"/><line x1="54.9%" x2="62.69%" y1="43.94" y2="43.94" opacity="0.66"/><line x1="40.94%" x2="47.59%" y1="43.94" y2="43.94" opacity="0.71"/><line x1="53.15%" x2="56.35%" y1="43.94" y2="43.94" opacity="0.52"/><line x1="87.72%" x2="91.72%" y1="43.94" y2="43.94" opacity="0.61"/><line x1="17.82%" x2="27.29%" y1="52.23" y2="52.23" opacity="0.77"/><line x1="49.42%" x2="56.38%" y1="52.23" y2="52.23" opacity="0.33"/><line x1="50.59%" x2="56.92%" y1="52.23" y2="52.23" opacity="0.56"/><line x1="-0.22%" x2="10.31%" y1="52.23" y2="52.23" opacity="0.51"/><line x1="37.06%" x2="46.07%" y1="52.23" y2="52.23" opacity="0.54"/><line x1="6.32%" x2="9.72%" y1="61.15" y2="61.15" opacity="0.73"/><line x1="42.89%" x2="53.28%" y1="61.15" y2="61.15" opacity="0.66"/><line x1="37.42%" x2="41.55%" y1="61.15" y2="61.15" opacity="0.49"/><line x1="30.97%" x2="41.17%" y1="61.15" y2="61.15" opacity="0.73"/><line x1="49.5%" x2="52.44%" y1="70.74" y2="70.74" opacity="0.43"/><line x1="-0.06%" x2="4.33%" y1="70.74" y2="70.74" opacity="0.59"/><line x1="94.73%" x2="96.98%" y1="70.74" y2="70.74" opacity="0.29"/><line x1="-1.82%" x2="2.8%" y1="70.74" y2="70.74" opacity="0.6"/><line x1="58.98%" x2="61.98%" y1="81.04" y2="81.04" opacity="0.59"/><line x1="9.28%" x2="16.27%" y1="81.04" y2="81.04" opacity="0.33"/><line x1="16.77%" x2="23.96%" y1="81.04" y2="81.04" opacity="0.43"/><line x1="60.3%" x2="70.71%" y1="92.12" y2="92.12" opacity="0.51"/><line x1="50.82%" x2="61.62%" y1="92.12" y2="92.12" opacity="0.47"/><line x1="18.83%" x2="23.06%" y1="92.12" y2="92.12" opacity="0.47"/><line x1="55.66%" x2="59.08%" y1="92.12" y2="92.12" opacity="0.66"/><line x1="78.05%" x2="89.63%" y1="104.03" y2="104.03" opacity="0.34"/><line x1="28.5%" x2="40.29%" y1="104.03" y2="104.03" opacity="0.29"/><line x1="96.84%" x2="108.26%" y1="104.03" y2="104.03" opacity="0.25"/><line x1="20.93%" x2="30.66%" y1="104.03" y2="104.03" opacity="0.31"/><line x1="6.7%" x2="17.54%" y1="104.03" y2="104.03" opacity="0.39"/><line x1="9.6%" x2="16.15%" y1="116.83" y2="116.83" opacity="0.5"/><line x1="-1.22%" x2="3.13%" y1="116.83" y2="116.83" opacity="0.5"/><line x1="88.14%" x2="100.84%" y1="116.83" y2="116.83" opacity="0.23"/><line x1="47.57%" x2="57.98%" y1="116.83" y2="116.83" opacity="0.42"/><line x1="65.57%" x2="69.8%" y1="116.83" y2="116.83" opacity="0.21"/><line x1="-0.57%" x2="10.27%" y1="130.59" y2="130.59" opacity="0.45"/><line x1="87.51%" x2="95.19%" y1="130.59" y2="130.59" opacity="0.26"/><line x1="17.39%" x2="29.56%" y1="145.39" y2="145.39" opacity="0.58"/><line x1="89.69%" x2="93.14%" y1="145.39" y2="145.39" opacity="0.19"/><line x1="4.76%" x2="8.37%" y1="161.29" y2="161.29" opacity="0.31"/><line x1="39.64%" x2="46.38%" y1="161.29" y2="161.29" opacity="0.24"/><line x1="34.32%" x2="44.45%" y1="161.29" y2="161.29" opacity="0.17"/><line x1="15.13%" x2="23.4%" y1="178.39" y2="178.39" opacity="0.42"/><line x1="37.53%" x2="42.53%" y1="178.39" y2="178.39" opacity="0.21"/><line x1="29.37%" x2="33.12%" y1="196.77" y2="196.77" opacity="0.42"/><line x1="84.56%" x2="99.17%" y1="196.77" y2="196.77" opacity="0.46"/><line x1="47.43%" x2="63.69%" y1="216.52" y2="216.52" opacity="0.37"/><line x1="22.83%" x2="38.1%" y1="216.52" y2="216.52" opacity="0.36"/><line x1="78.46%" x2="87.16%" y1="237.76" y2="237.76" opacity="0.36"/><line x1="84.98%" x2="97.83%" y1="237.76" y2="237.76" opacity="0.32"/><line x1="37.57%" x2="51.43%" y1="260.59" y2="260.59" opacity="0.11"/><line x1="31.17%" x2="41.22%" y1="260.59" y2="260.59" opacity="0.1"/><line x1="96.06%" x2="113.4%" y1="285.14" y2="285.14" opacity="0.09"/><line x1="24.3%" x2="42.56%" y1="285.14" y2="285.14" opacity="0.14"/><line x1="18.6%" x2="28.14%" y1="285.14" y2="285.14" opacity="0.12"/><line x1="35.96%" x2="55.74%" y1="311.52" y2="311.52" opacity="0.17"/><line x1="67.13%" x2="82.98%" y1="311.52" y2="311.52" opacity="0.23"/></svg>
+      <svg class="glint" viewBox="0 0 620 330" aria-hidden="true"><g id="glint-art" class="shine"><rect x="131.72" y="5" width="31.55" height="2.06" rx="1.03" opacity="0.93"/><rect x="174.09" y="5" width="49.42" height="2.06" rx="1.03" opacity="0.93"/><rect x="125.81" y="10.75" width="91.85" height="2.13" rx="1.06" opacity="0.91"/><rect x="126.07" y="16.79" width="42.25" height="2.2" rx="1.1" opacity="0.89"/><rect x="180.42" y="16.79" width="38.53" height="2.2" rx="1.1" opacity="0.89"/><rect x="108.44" y="23.13" width="68.22" height="2.28" rx="1.14" opacity="0.87"/><rect x="192.37" y="23.13" width="53.09" height="2.28" rx="1.14" opacity="0.87"/><rect x="133.21" y="29.78" width="19.51" height="2.36" rx="1.18" opacity="0.85"/><rect x="169.88" y="29.78" width="51.65" height="2.36" rx="1.18" opacity="0.85"/><rect x="130.23" y="36.77" width="90.74" height="2.44" rx="1.22" opacity="0.82"/><rect x="124.87" y="44.11" width="105.37" height="2.53" rx="1.26" opacity="0.8"/><rect x="112.58" y="51.82" width="62" height="2.62" rx="1.31" opacity="0.77"/><rect x="184.96" y="51.82" width="52.24" height="2.62" rx="1.31" opacity="0.77"/><rect x="132.99" y="59.91" width="30.06" height="2.72" rx="1.36" opacity="0.74"/><rect x="177.65" y="59.91" width="45.71" height="2.72" rx="1.36" opacity="0.74"/><rect x="125.01" y="68.4" width="88.37" height="2.82" rx="1.41" opacity="0.71"/><rect x="133.95" y="77.32" width="25.58" height="2.93" rx="1.46" opacity="0.68"/><rect x="176.3" y="77.32" width="32.14" height="2.93" rx="1.46" opacity="0.68"/><rect x="118.46" y="86.69" width="66.02" height="3.04" rx="1.52" opacity="0.65"/><rect x="191.36" y="86.69" width="29.58" height="3.04" rx="1.52" opacity="0.65"/><rect x="122.28" y="96.52" width="68.23" height="3.16" rx="1.58" opacity="0.62"/><rect x="199.44" y="96.52" width="28.31" height="3.16" rx="1.58" opacity="0.62"/><rect x="139.02" y="106.85" width="33.13" height="3.28" rx="1.64" opacity="0.58"/><rect x="189.9" y="106.85" width="35.32" height="3.28" rx="1.64" opacity="0.58"/><rect x="130.5" y="117.69" width="93.89" height="3.41" rx="1.71" opacity="0.54"/><rect x="134.08" y="129.08" width="82.61" height="3.55" rx="1.77" opacity="0.5"/><rect x="147.1" y="141.03" width="58.6" height="3.69" rx="1.85" opacity="0.46"/><rect x="144.23" y="153.58" width="21.13" height="3.84" rx="1.92" opacity="0.42"/><rect x="178.35" y="153.58" width="34.12" height="3.84" rx="1.92" opacity="0.42"/><rect x="148.21" y="166.76" width="35.58" height="4" rx="2" opacity="0.37"/><rect x="201.22" y="166.76" width="10.35" height="4" rx="2" opacity="0.37"/><rect x="138.28" y="180.6" width="68.11" height="4.17" rx="2.08" opacity="0.33"/><rect x="146.43" y="195.13" width="25.14" height="4.34" rx="2.17" opacity="0.28"/><rect x="180.83" y="195.13" width="32.7" height="4.34" rx="2.17" opacity="0.28"/><rect x="148.81" y="210.39" width="23.57" height="4.52" rx="2.26" opacity="0.22"/><rect x="187.42" y="210.39" width="17.59" height="4.52" rx="2.26" opacity="0.22"/><rect x="152.61" y="226.4" width="18.22" height="4.72" rx="2.36" opacity="0.17"/><rect x="187.37" y="226.4" width="4.99" height="4.72" rx="2.36" opacity="0.17"/><rect x="153.75" y="243.23" width="32.2" height="4.92" rx="2.46" opacity="0.12"/></g><path class="shade" d="M188 0h432c-60 12-100 13-140 28-42 18-58 60-96 80-26 13-60 11-84-1C246 82 222 20 188 0z"/></svg>
       <div class="under">
         <p class="lead">Hyprisle puts a strip of glass pills where the Omarchy bar was. Click a pill and it grows into the panel you need.</p>
         <div class="line"><code>curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash</code><button class="copy"><svg class="i"><use href="#i-copy"/></svg><span>Copy</span></button></div>
@@ -165,70 +176,94 @@
   <div class="depths">
   <section id="panels" data-name="Panels">
     <h2>Eight panels in one strip</h2>
-    <div class="show">
-      <div class="choose">
-        <div class="tabs" role="tablist" aria-label="Panels" aria-orientation="vertical"><i class="marker" aria-hidden="true"></i></div>
-        <p class="about" id="about" aria-live="polite"></p>
-        <fieldset class="themes"><legend>Drawn in <span class="theme-name">Ethereal</span></legend></fieldset>
+    <div class="tabs" role="tablist" aria-label="Panels"><i class="marker" aria-hidden="true"></i></div>
+    <!-- A desktop, on which every panel opens where it does in the program. -->
+    <div class="stage">
+      <div class="sky" aria-hidden="true"><svg class="stars" width="100%" height="100%"><use href="#stars-art"/></svg><svg class="isle" viewBox="0 0 620 240"><use href="#isle-art"/></svg><div class="sea"><svg class="glint" viewBox="0 0 620 330"><use href="#glint-art"/></svg></div></div>
+      <div class="frame">
+        <figure id="p-home" data-place="528.5 455 713"><img src="assets/panels/ethereal/home.webp" width="2400" height="1272" loading="lazy" alt="The home panel with player, timer, to-dos and calendar"><figcaption data-label="Home">Player, timer, to-dos, notifications and calendar, behind the middle pill.</figcaption></figure>
+        <figure id="p-quick" data-place="964.5 383 457"><img src="assets/panels/ethereal/quick.webp" width="2400" height="845" loading="lazy" alt="Quick settings with tiles for Wi-Fi, Bluetooth, sound and power, and two sliders"><figcaption data-label="Quick settings">Network, sound, brightness, night light, screenshots and recording.</figcaption></figure>
+        <figure id="p-menu" data-place="18.5 691 509"><img src="assets/panels/ethereal/menu.webp" width="2400" height="932" loading="lazy" alt="A search that finds apps and entries of the Omarchy menu"><figcaption data-label="Menu and apps">Omarchy’s own menu and your apps, found with one search. <span class="keys"><kbd>Super</kbd> <kbd>Space</kbd></span></figcaption></figure>
+        <figure id="p-clipboard" data-place="294.5 759 547"><img src="assets/panels/ethereal/clipboard.webp" width="2400" height="995" loading="lazy" alt="The clipboard history with a large preview of a picture"><figcaption data-label="Clipboard">What you copied, with a closer look before you paste it. <span class="keys"><kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></span></figcaption></figure>
+        <figure id="p-windows" data-place="164.5 949 477"><img src="assets/panels/ethereal/windows.webp" width="2400" height="878" loading="lazy" alt="Five open windows from different workspaces, one of them chosen"><figcaption data-label="Windows">Live windows from all workspaces. Type to filter, or press a number. <span class="keys"><kbd>Alt</kbd> <kbd>Tab</kbd></span></figcaption></figure>
+        <figure id="p-note" data-place="618.5 383 145"><img src="assets/panels/ethereal/note.webp" width="2400" height="325" loading="lazy" alt="A notification with buttons to reply and to mark it as read"><figcaption data-label="Notifications">They grow out of the middle pill. One shortcut does what the newest one offers. <span class="keys"><kbd>Super</kbd> <kbd>,</kbd></span></figcaption></figure>
+        <figure id="p-agents" data-place="701.5 399 559"><img src="assets/panels/ethereal/agents.webp" width="2400" height="1015" loading="lazy" alt="Coding agents with bars for how much of each subscription is used"><figcaption data-label="Coding agents">How much of each subscription you have used, and a button to start one.</figcaption></figure>
+        <figure id="p-settings" data-place="284.5 779 559"><img src="assets/panels/ethereal/settings.webp" width="2400" height="1015" loading="lazy" alt="The settings, with pages for the look, the strip and updates"><figcaption data-label="Settings">Order the pills, change their glass and the motion. Every change applies at once.</figcaption></figure>
       </div>
-      <div class="stage">
-        <div class="frame">
-          <figure id="p-home" data-size="383x600"><img src="assets/panels/ethereal/home.webp" width="766" height="1200" loading="lazy" alt="The home panel with player, timer, to-dos and calendar"><figcaption data-label="Home">Player, timer, to-dos, notifications and calendar, behind the middle pill.</figcaption></figure>
-          <figure id="p-quick" data-size="383x457"><img src="assets/panels/ethereal/quick.webp" width="766" height="914" loading="lazy" alt="Quick settings with tiles for Wi-Fi, Bluetooth, sound and power, and two sliders"><figcaption data-label="Quick settings">Network, sound, brightness, night light, screenshots and recording.</figcaption></figure>
-          <figure id="p-menu" data-size="691x509"><img src="assets/panels/ethereal/menu.webp" width="1382" height="1018" loading="lazy" alt="A search that finds apps and entries of the Omarchy menu"><figcaption data-label="Menu and apps">Omarchy’s own menu and your apps, found with one search. <span class="keys"><kbd>Super</kbd> <kbd>Space</kbd></span></figcaption></figure>
-          <figure id="p-clipboard" data-size="759x547"><img src="assets/panels/ethereal/clipboard.webp" width="1518" height="1094" loading="lazy" alt="The clipboard history with a large preview of a picture"><figcaption data-label="Clipboard">What you copied, with a closer look before you paste it. <span class="keys"><kbd>Super</kbd> <kbd>Ctrl</kbd> <kbd>V</kbd></span></figcaption></figure>
-          <figure id="p-windows" data-size="949x477"><img src="assets/panels/ethereal/windows.webp" width="1898" height="954" loading="lazy" alt="Five open windows from different workspaces, one of them chosen"><figcaption data-label="Windows">Live windows from all workspaces. Type to filter, or press a number. <span class="keys"><kbd>Alt</kbd> <kbd>Tab</kbd></span></figcaption></figure>
-          <figure id="p-note" data-size="383x145"><img src="assets/panels/ethereal/note.webp" width="766" height="290" loading="lazy" alt="A notification with buttons to reply and to mark it as read"><figcaption data-label="Notifications">They grow out of the middle pill. One shortcut does what the newest one offers. <span class="keys"><kbd>Super</kbd> <kbd>,</kbd></span></figcaption></figure>
-          <figure id="p-agents" data-size="399x559"><img src="assets/panels/ethereal/agents.webp" width="798" height="1118" loading="lazy" alt="Coding agents with bars for how much of each subscription is used"><figcaption data-label="Coding agents">How much of each subscription you have used, and a button to start one.</figcaption></figure>
-          <figure id="p-settings" data-size="779x559"><img src="assets/panels/ethereal/settings.webp" width="1558" height="1118" loading="lazy" alt="The settings, with pages for the look, the strip and updates"><figcaption data-label="Settings">Order the pills, change the glass and the motion. Every change applies at once.</figcaption></figure>
-        </div>
-      </div>
+    </div>
+    <div class="told">
+      <p class="about" id="about" aria-live="polite"></p>
+      <fieldset class="themes"><legend>Drawn in <span class="theme-name">Ethereal</span></legend></fieldset>
     </div>
   </section>
 
   <section id="details" data-name="Details">
     <h2>It stays out of your way</h2>
-    <div class="split">
-      <div class="memory">
-        <dl>
+    <!-- Tiles without a gap too many, as Hyprland lays out windows. -->
+    <div class="tiled">
+      <div class="tile-memory">
+        <h3>Light on memory</h3>
+        <p>Graphics memory is counted. While nothing on the strip changes, nothing is drawn.</p>
+        <dl class="memory">
           <div style="--mb:110"><dt>After the start</dt><dd>110 MB</dd></div>
           <div style="--mb:130"><dt>In use</dt><dd>130 MB</dd></div>
           <div style="--mb:220"><dt>With a large panel open</dt><dd>up to 220 MB</dd></div>
         </dl>
-        <p>This is about how much memory it takes, with graphics memory counted. While nothing on the strip changes, nothing is drawn.</p>
       </div>
-      <dl class="facts">
-        <div><dt>You can always go back</dt><dd>The Omarchy bar is hidden, never removed. If the installed Hyprisle stops or crashes, your bar, notifications, clipboard and menu come back by themselves.</dd></div>
-        <div><dt>It wears your theme</dt><dd>Colours come from your Omarchy theme and change with it. The blur is Hyprland’s own.</dd></div>
-        <div><dt>It keeps itself up to date</dt><dd>New versions are checked before they are used. If one does not stay up, the version before returns.</dd></div>
-        <div><dt>No account, no tracking</dt><dd>To-dos and notifications stay in your home folder. It goes online for the weather, song covers and updates.</dd></div>
-      </dl>
+      <div class="tile-back">
+        <div>
+          <h3>You can always go back</h3>
+          <p>The Omarchy bar and dock are hidden, never removed. If the installed Hyprisle stops or crashes, they come back by themselves, and so do your notifications, clipboard and menu.</p>
+          <p>Without the dock, <span class="pair"><kbd>Super</kbd> <kbd>M</kbd></span> still minimizes a window. Want it back? It is one switch in the settings.</p>
+        </div>
+        <label class="desk"><input type="checkbox" role="switch" checked aria-label="Hyprisle runs">
+          <span class="screen" aria-hidden="true"><i class="bar"><b></b><b></b><b></b></i><i class="pills"><b></b><b></b><b></b><b></b></i><i class="window"></i><i class="window"></i><i class="dock"><b></b><b></b><b></b><b></b><b></b></i></span>
+          <span class="switch"><span class="on">Hyprisle runs</span><span class="off">Hyprisle stopped</span><i aria-hidden="true"></i></span>
+        </label>
+      </div>
+      <div class="tile-read">
+        <div class="page" aria-hidden="true"><img src="assets/panels/ethereal/letter.webp" width="766" height="290" loading="lazy" alt=""></div>
+        <h3>You can read every panel</h3>
+        <p>Only the pills are clear. A panel is solid enough for its text, whatever lies behind it and whether Hyprland blurs or not.</p>
+      </div>
+      <div class="tile-theme">
+        <h3>It wears your theme</h3>
+        <p>Its colours change with your Omarchy theme. Try it here:</p>
+        <fieldset class="themes" data-large><legend class="hush">Theme</legend></fieldset>
+      </div>
+      <div class="tile-new">
+        <h3>It keeps itself up to date</h3>
+        <p>New versions are checked before they are used. If one does not stay up, the version before returns.</p>
+      </div>
+      <div class="tile-own">
+        <h3>No account, no tracking</h3>
+        <p>To-dos and notifications stay in your home folder. It goes online for weather, song covers and updates.</p>
+      </div>
     </div>
   </section>
 
   <section id="install" data-name="Install">
     <div class="sheet">
-      <h2>One line installs it</h2>
-      <p class="need">For Omarchy 4 with Hyprland, on a 64-bit Intel or AMD computer.</p>
+      <div class="top"><h2>One line installs it</h2><p class="need">For Omarchy 4 with Hyprland, on a 64-bit Intel or AMD computer.</p></div>
       <div class="line"><code>curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash</code><button class="copy"><svg class="i"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+      <h3>What happens then</h3>
+      <ol class="steps">
+        <li>It installs the packages you are missing. Only this may ask for your password.</li>
+        <li>It downloads the newest version, checks it and puts it into your home folder.</li>
+        <li>The strip takes the place of the Omarchy bar and dock, now and at every login.</li>
+      </ol>
       <div class="ways">
         <div>
-          <h3>What happens then</h3>
-          <ol class="steps">
-            <li>It downloads the newest version and compares it with GitHub’s checksum.</li>
-            <li>It puts Hyprisle into your home folder. If a package is missing, it asks before it installs it.</li>
-            <li>The strip takes the place of the Omarchy bar, now and at every login.</li>
-          </ol>
-        </div>
-        <div class="other">
-          <h3>Remove it again</h3>
-          <div class="code"><pre><code>curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash -s -- --uninstall</code></pre><button class="copy"><svg class="i"><use href="#i-copy"/></svg><span>Copy</span></button></div>
-          <p class="fine">The Omarchy bar comes back. Your to-dos and settings stay, unless you add <code>--purge</code>.</p>
           <h3>Build it yourself</h3>
           <div class="code"><pre><code>git clone https://github.com/lucifer046/hyprisle.git
 cd hyprisle
 ./install.sh</code></pre><button class="copy"><svg class="i"><use href="#i-copy"/></svg><span>Copy</span></button></div>
           <p class="fine">Or take <a id="get" href="https://github.com/lucifer046/hyprisle/releases/latest">the program on its own</a>, without the installer.</p>
+        </div>
+        <div>
+          <h3>Remove it again</h3>
+          <div class="code"><pre><code>curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash -s -- --uninstall</code></pre><button class="copy"><svg class="i"><use href="#i-copy"/></svg><span>Copy</span></button></div>
+          <p class="fine">The Omarchy bar and dock come back. Your to-dos and settings stay, unless you add <code>--purge</code>.</p>
         </div>
       </div>
     </div>
@@ -237,7 +272,7 @@ cd hyprisle
 </main>
 
 <footer>
-  <div class="brand"><img src="assets/icon.svg" width="44" height="44" alt=""><p><strong>Hyprisle</strong><span id="version">Free software, GPL-3.0</span></p></div>
+  <div class="brand"><img src="assets/icon.svg" width="60" height="60" alt=""><p><strong>Hyprisle</strong><span id="version">Free software, GPL-3.0</span></p></div>
   <p class="thanks">Inspired by <a href="https://github.com/fursonek/smooth">Smooth</a>, a shell for Windows 11 by fursonek and its contributors. Hyprisle began from its code and is a project of its own.</p>
   <ul class="links">
     <li><a href="https://github.com/lucifer046/hyprisle">Source code</a></li>
