@@ -1,13 +1,15 @@
 //! `hyprisle --render FOLDER` draws every view to pictures, without a desktop. For trying out changes to the look.
 use crate::config::Config;
 use crate::draw::color::rgb;
+use crate::draw::signs::Sign;
 use crate::logic::date::Date;
+use crate::logic::edit::TextBox;
 use crate::logic::store::{OwnEvent, Todo};
 use crate::panels::settings::Page;
 use crate::scene::Scene;
 use crate::sources::notes::{Button, Deed, Face, Note};
-use crate::sources::{apps, desk, devices, omarchy, tray, volume, weather};
-use crate::state::{Act, Cover, Level, Panel, State, Timer, Toast, Track};
+use crate::sources::{apps, desk, devices, facts, omarchy, tray, volume, weather};
+use crate::state::{Act, Cover, Field, Level, Panel, State, Timer, Toast, Track};
 use skia_safe::{surfaces, EncodedImageFormat, Rect};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -40,10 +42,28 @@ pub fn busy(st: &mut State) {
         muted: false,
         output: "a".into(),
         outputs: vec![("a".into(), "Laptop Speakers".into()), ("bluez.b".into(), "Headphones".into())],
-        inputs: vec!["Microphone".into()],
-        listening: vec![],
+        inputs: vec![("m".into(), "Microphone".into()), ("bluez.m".into(), "Headset".into())],
+        input: "m".into(),
+        mic: 0.8,
+        programs: [("Browser", 1.0), ("Music", 0.55)].iter().zip([4, 7]).map(|((n, v), id)| volume::Program { name: n.to_string(), volume: *v, muted: false, streams: vec![id] }).collect(),
+        ..Default::default()
     };
     st.light = Some(0.7);
+    st.screens = vec![facts::Screen { name: "eDP-1".into(), title: "Panel".into(), own: true, focused: true, size: (2880, 1800), rate: 120.0, scale: 2.0, turn: 0, rates: vec![120.0, 60.0] }];
+    st.link = facts::Link { ip: "10.0.0.7".into(), gateway: "10.0.0.1".into(), speed: "866 Mbit/s".into(), near: Some(2.0), far: Some(14.0) };
+    st.card = Some(facts::Card { name: "RTX 4060".into(), busy: Some((0.06, 44.0)) });
+    let hour = |i: usize| Some(((0.95 - 0.07 * (i % 13) as f32).max(0.2), i % 13 < 3));
+    st.cell = facts::Cell {
+        rate: "9.8W".into(),
+        size: "59Wh".into(),
+        health: "96%".into(),
+        limit: Some(80),
+        limits: "on".into(),
+        hours: (0..24).map(hour).collect(),
+        screen: 5 * 3600 + 1200,
+        used: 64,
+        holding: false,
+    };
     st.weather = Some(weather::Weather {
         place: "Lisbon".into(),
         temp: 17,
@@ -58,8 +78,8 @@ pub fn busy(st: &mut State) {
         hours: vec![(12, 16, 116), (15, 17, 113), (18, 14, 113), (21, 12, 119), (24, 10, 296)],
     });
     st.cities = [("Tokyo", 540), ("London", 0), ("New York", -300)].map(|(n, a)| (n.to_string(), a)).into();
-    let e = |id: &str, name: &str, glyph| omarchy::Extra { id: id.into(), name: name.into(), glyph };
-    st.extras = vec![e("some.assistant", "Assistant", '\u{F0674}'), e("omarchy.agents", "Agents", '\u{F167A}')];
+    let e = |id: &str, name: &str, sign| omarchy::Extra { id: id.into(), name: name.into(), sign, image: None };
+    st.extras = vec![e("omarchy.elsewhen", "World clock", Sign::Globe), e("some.assistant", "Assistant", Sign::Sparkles), e("omarchy.agents", "Agents", Sign::Agents)];
     let l = |id, label: &str, separator| tray::Line { id, label: label.into(), on: id != 2, checked: id == 4, separator, depth: 0 };
     st.menu = Some(("x".into(), vec![l(1, "Open", false), l(2, "Up to date", false), l(3, "", true), l(4, "Start at login", false), l(5, "Quit", false)]));
     let n = |name: &str, strength, secure, known, used| devices::Network { name: name.into(), strength, secure, known, used };
@@ -85,8 +105,9 @@ pub enum Behind {
 pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let day = Date::new(2026, 12, 24);
-    let cfg = &Config { margin: if cfg.margin < 0 { 5 } else { cfg.margin }, ..cfg.clone() };
-    let base = || State::new(cfg.clone(), crate::sources::theme::load(cfg.glass), day.at(10 * 60 + 24));
+    // In its own place, so that the pictures of the README can be cut out of these.
+    let cfg = &Config { margin: if cfg.margin < 0 { 5 } else { cfg.margin }, shift: false, ..cfg.clone() };
+    let base = || State::new(cfg.clone(), crate::sources::theme::load(cfg.into()), day.at(10 * 60 + 24));
     let now = Instant::now();
     let music = |st: &mut State| {
         st.play(Some(Track {
@@ -156,7 +177,7 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
         }
     };
     type Make<'a> = (&'a str, &'a dyn Fn(&mut State));
-    let views: [Make; 40] = [
+    let views: [Make; 57] = [
         ("strip", &|_| {}),
         ("strip-music", &|st| music(st)),
         ("strip-music-keys", &|st| {
@@ -244,6 +265,17 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
         ("wifi", &|st| st.open = Some(Panel::Wifi)),
         ("bluetooth", &|st| st.open = Some(Panel::Bluetooth)),
         ("sound", &|st| st.open = Some(Panel::Sound)),
+        ("wifi-password", &|st| {
+            st.open = Some(Panel::Wifi);
+            st.act(Act::Join(2));
+            st.drafts.insert(Field::Secret, TextBox::new("not a real one"));
+        }),
+        ("bluetooth-new", &|st| {
+            st.open = Some(Panel::Bluetooth);
+            st.near = vec![devices::Device { path: "/new".into(), name: "Keyboard".into(), kind: "input-keyboard".into(), ..Default::default() }];
+        }),
+        ("display", &|st| st.open = Some(Panel::Display)),
+        ("battery", &|st| st.open = Some(Panel::Battery)),
         ("weather", &|st| st.open = Some(Panel::Weather)),
         ("system", &|st| st.open = Some(Panel::System)),
         ("agents", &|st| {
@@ -251,6 +283,43 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
             st.agents = crate::sources::agents::sample(st.now - st.ahead);
         }),
         ("settings", &|st| st.open = Some(Panel::Settings)),
+        ("hidden", &|st| {
+            st.desk.cover = crate::sources::desk::Cover::Filled;
+        }),
+        ("hidden-volume", &|st| {
+            st.desk.cover = crate::sources::desk::Cover::Filled;
+            st.show_level(Level::Volume { value: 0.62, muted: false });
+        }),
+        ("strip-low", &|st| {
+            st.power.battery.as_mut().into_iter().for_each(|b| b.percent = 9);
+            (st.net.wifi, st.sound.volume) = (Some(("Lighthouse".into(), 1)), 0.1);
+            st.bluetooth.devices.clear();
+        }),
+        ("strip-line", &|st| st.cfg.icons = "line".into()),
+        ("strip-solid", &|st| st.cfg.icons = "solid".into()),
+        ("strip-two-tone", &|st| st.cfg.icons = "two-tone".into()),
+        ("strip-badge", &|st| st.cfg.icons = "badge".into()),
+        ("strip-black", &|st| {
+            st.cfg.black = true;
+            st.pal = crate::sources::theme::load((&st.cfg).into());
+        }),
+        ("settings-choice", &|st| {
+            st.act(Act::Settings(Page::General));
+            st.act(Act::Choose("language"));
+            st.choice = Some(("language", 160.0));
+        }),
+        ("settings-pills", &|st| {
+            st.act(Act::Settings(Page::Pills));
+        }),
+        ("settings-pill", &|st| {
+            st.act(Act::Settings(Page::Pill));
+        }),
+        ("settings-notes", &|st| {
+            st.act(Act::Settings(Page::Alerts));
+        }),
+        ("settings-screen", &|st| {
+            st.act(Act::Settings(Page::Screen));
+        }),
         ("settings-look", &|st| {
             st.act(Act::Settings(Page::Look));
         }),

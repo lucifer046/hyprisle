@@ -1,17 +1,18 @@
 //! The panels the pills at the sides grow into.
-use crate::draw::ui::{g, List, Ui};
+use crate::draw::signs::{self, Cell, Sign};
+use crate::draw::ui::{Kind, List, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::date::{clock, minutes, Date};
 use crate::logic::i18n::{capital, percent, span, tr, weekday_short};
-use crate::panels::strip::{battery_color, battery_glyph, bytes, device_glyph, lately, load_color, net_glyph, night, part, sky, volume_glyph};
-use crate::sources::devices::Network;
-use crate::state::{Act, Panel, Slide, State, Switch};
+use crate::panels::strip::{battery_color, bytes, device_sign, lately, load_color, net_sign, night, part, sky, sky_color, sound_sign};
+use crate::sources::devices::{self, Network};
+use crate::state::{Act, Field, Panel, Slide, State, Switch};
 
 const W: f32 = 384.0;
 const PAD: f32 = 16.0;
-const WIDE: f32 = 62.0;
+pub const WIDE: f32 = 62.0;
 const SMALL: f32 = 66.0;
-const GAP: f32 = 8.0;
+pub const GAP: f32 = 8.0;
 const ROW: f32 = 48.0;
 const LINE: f32 = 34.0;
 const RULE: f32 = 11.0;
@@ -26,9 +27,15 @@ pub fn size(st: &State, p: Panel) -> (f32, f32) {
     let rows = |n: usize| 48.0 + n.clamp(2, 7) as f32 * ROW + 46.0;
     let h = match p {
         Panel::Quick => 2.0 * (WIDE + GAP) + 2.0 + if st.light.is_some() { 48.0 } else { 0.0 } + 48.0 + 2.0 * (SMALL + GAP) + 4.0 + 36.0,
-        Panel::Wifi => rows(st.networks.as_ref().map_or(3, Vec::len)),
-        Panel::Bluetooth => rows(st.bluetooth.devices.len()),
-        Panel::Sound => 48.0 + rows(st.sound.outputs.len()) + if st.sound.listening.is_empty() { 0.0 } else { 26.0 },
+        Panel::Wifi => {
+            let joins = if st.joins.is_some() { 72.0 } else { 0.0 };
+            let link = if st.net.online() { WIDE + GAP + 36.0 + 10.0 } else { 0.0 };
+            rows(st.networks.as_ref().map_or(3, Vec::len)) + joins + link
+        }
+        Panel::Bluetooth => rows(st.bluetooth.devices.len() + st.near.len()),
+        Panel::Display => super::device::display_height(st),
+        Panel::Battery => super::device::battery_height(st),
+        Panel::Sound => 48.0 + 48.0 + sound_height(st).clamp(2.0 * ROW, 480.0) + 46.0 + if st.sound.listening.is_empty() { 0.0 } else { 26.0 },
         Panel::Weather => {
             let cities = if st.cities.is_empty() { 0.0 } else { 34.0 + st.cities.len().min(6) as f32 * 30.0 };
             if st.weather.is_some() {
@@ -37,7 +44,7 @@ pub fn size(st: &State, p: Panel) -> (f32, f32) {
                 90.0 + cities
             }
         }
-        Panel::System => 124.0 + 10.0 + 2.0 * (WIDE + GAP) + 2.0 + WIDE + 10.0 + 36.0,
+        Panel::System => 124.0 + 10.0 + (2.0 + more_tiles(st).min(1) as f32) * (WIDE + GAP) + 2.0 + WIDE + 10.0 + 36.0,
         Panel::Menu => {
             let lines = st.menu.as_ref().map_or(0.0, |m| menu_height(&m.1));
             return (280.0, 28.0 + lines.clamp(LINE, 480.0) + 20.0);
@@ -57,6 +64,8 @@ pub fn draw(ui: &mut Ui, p: Panel) {
         Panel::Quick => quick(ui, a),
         Panel::Wifi => wifi(ui, a),
         Panel::Bluetooth => bluetooth(ui, a),
+        Panel::Display => super::device::display(ui, a),
+        Panel::Battery => super::device::battery(ui, a),
         Panel::Sound => sound(ui, a),
         Panel::Weather => weather(ui, a),
         Panel::System => system(ui, a),
@@ -74,34 +83,34 @@ pub fn draw(ui: &mut Ui, p: Panel) {
 
 /// A wide tile: the left part switches, the arrow leads further.
 #[allow(clippy::too_many_arguments)]
-fn wide(ui: &mut Ui, r: Rect, glyph: char, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
+pub fn wide(ui: &mut Ui, r: Rect, sign: Sign, title: &str, sub: &str, on: bool, act: Act, more: Option<Act>) {
     let c = ui.c;
     ui.p.fill(r, 17.0, if on { c.accent.alpha(0.24) } else { c.card });
     ui.spot(r, Some(17.0), act).alt = more.clone();
     let mut a = r.inset(11.0, 0.0);
     let i = a.cut_left(36.0).center(36.0, 36.0);
     ui.p.circle(i.cx(), i.cy(), 18.0, if on { c.accent } else { c.track });
-    ui.p.icon(glyph, i, 18.0, if on { c.on_accent } else { c.text });
+    ui.icon(sign, i, 18.0, if on { c.on_accent } else { c.text });
     a.cut_left(10.0);
     if let Some(m) = more {
         let b = a.cut_right(22.0);
-        ui.p.icon(g::RIGHT, b, 16.0, c.dim);
+        ui.icon(Sign::Right, b, 16.0, c.dim);
         ui.spot(rect(b.x - 6.0, r.y, r.right() - b.x + 6.0, r.h), Some(17.0), m);
     }
     ui.text(title, rect(a.x, a.cy() - 18.0, a.w, 18.0), 13.0, 600, c.text);
     ui.text(sub, rect(a.x, a.cy() + 1.0, a.w, 16.0), 11.5, 400, c.dim);
 }
-fn small(ui: &mut Ui, r: Rect, glyph: char, label: &str, lit: bool, act: Act) {
+fn small(ui: &mut Ui, r: Rect, sign: Sign, label: &str, lit: bool, act: Act) {
     let c = ui.c;
     ui.p.fill(r, 15.0, if lit { c.accent } else { c.card });
-    ui.p.icon(glyph, rect(r.x, r.y + 9.0, r.w, 24.0), 19.0, if lit { c.on_accent } else { c.text });
+    ui.sign(sign, rect(r.x, r.y + 9.0, r.w, 24.0), 19.0, if lit { c.on_accent } else { c.text });
     ui.center(label, rect(r.x + 2.0, r.bottom() - 25.0, r.w - 4.0, 16.0), 10.8, 400, if lit { c.on_accent } else { c.dim });
     ui.spot(r, Some(15.0), act);
 }
-fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
+pub fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
     let mut h = a.cut_top(36.0);
     a.cut_top(12.0);
-    ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), g::LEFT, Act::Open(Panel::Quick));
+    ui.icon_button(h.cut_left(34.0).center(32.0, 32.0), Sign::Left, Act::Open(Panel::Quick));
     h.cut_left(8.0);
     if let Some((on, act)) = switch {
         ui.toggle(h.cut_right(46.0), on, act);
@@ -109,16 +118,16 @@ fn head(ui: &mut Ui, a: &mut Rect, title: &str, switch: Option<(bool, Act)>) {
     ui.text(title, h, 15.0, 600, ui.c.text);
 }
 /// The button at the end that leads to the panel of Omarchy, where there is everything else.
-fn more(ui: &mut Ui, a: &mut Rect, label: &str, kind: &str) {
+pub fn more(ui: &mut Ui, a: &mut Rect, label: &str, kind: &str) {
     let r = a.cut_bottom(36.0);
     a.cut_bottom(10.0);
-    ui.button(r, None, label, crate::draw::ui::Kind::Normal, Act::OmarchyPanel(kind.into()));
+    ui.button(r, None, label, Kind::Normal, Act::OmarchyPanel(kind.into()));
 }
-fn mode(m: &str) -> (char, &'static str) {
+pub fn mode(m: &str) -> (Sign, &'static str) {
     match m {
-        "power-saver" => (g::SAVER, tr("Power saver")),
-        "performance" => (g::FAST, tr("Performance")),
-        _ => (g::BALANCED, tr("Balanced")),
+        "power-saver" => (Sign::Saver, tr("Power saver")),
+        "performance" => (Sign::Fast, tr("Performance")),
+        _ => (Sign::Balanced, tr("Balanced")),
     }
 }
 fn output(st: &State) -> &str {
@@ -128,7 +137,7 @@ fn volume(ui: &mut Ui, r: Rect) {
     let st = ui.st;
     let v = st.slide(Slide::Volume, if st.sound.muted { 0.0 } else { st.sound.volume });
     let says = if st.sound.muted { tr("Muted").to_string() } else { part(v) };
-    ui.slider(r, v, volume_glyph(st), Slide::Volume, &says);
+    ui.slider(r, v, sound_sign(st), Slide::Volume, &says);
     ui.spot(rect(r.x, r.y, r.h, r.h), None, Act::Mute);
 }
 
@@ -144,7 +153,7 @@ fn quick(ui: &mut Ui, mut a: Rect) {
         Some(w) => w.0.clone(),
         None => tr(if on { "Not connected" } else { "Off" }).to_string(),
     };
-    wide(ui, row[0], net_glyph(&st.net), "Wi-Fi", &name, on, Act::Radio(!on), Some(Act::Open(Panel::Wifi)));
+    wide(ui, row[0], net_sign(&st.net), "Wi-Fi", &name, on, Act::Radio(!on), Some(Act::Open(Panel::Wifi)));
     let b = &st.bluetooth;
     let on = b.on.unwrap_or(false);
     let used = b.devices.iter().find(|d| d.connected);
@@ -153,31 +162,36 @@ fn quick(ui: &mut Ui, mut a: Rect) {
         Some(d) => d.name.clone(),
         None => tr("On").to_string(),
     };
-    wide(ui, row[1], if on { g::BLUETOOTH } else { g::BLUETOOTH_OFF }, "Bluetooth", &says, on, Act::Bluetooth(!on), Some(Act::Open(Panel::Bluetooth)));
+    wide(ui, row[1], if on { Sign::Bluetooth } else { Sign::BluetoothOff }, "Bluetooth", &says, on, Act::Bluetooth(!on), Some(Act::Open(Panel::Bluetooth)));
     let row = a.cut_top(WIDE).columns(2, GAP);
     a.cut_top(GAP + 2.0);
-    wide(ui, row[0], if st.sound.muted { g::MUTE } else { g::SPEAKER }, tr("Sound"), output(st), !st.sound.muted, Act::Mute, Some(Act::Open(Panel::Sound)));
+    wide(ui, row[0], if st.sound.muted { Sign::Mute } else { Sign::Speaker }, tr("Sound"), output(st), !st.sound.muted, Act::Mute, Some(Act::Open(Panel::Sound)));
     let (glyph, label) = mode(&st.power.mode);
-    wide(ui, row[1], glyph, tr("Power"), label, st.power.mode == "performance", Act::Mode, Some(Act::OmarchyPanel("power".into())));
+    wide(ui, row[1], glyph, tr("Power"), label, st.power.mode == "performance", Act::Mode, Some(Act::Open(Panel::Battery)));
     if let Some(v) = st.light {
         let v = st.slide(Slide::Light, v);
-        ui.slider(a.cut_top(38.0), v, g::SUN, Slide::Light, &part(v));
+        let mut r = a.cut_top(38.0);
+        let b = r.cut_right(38.0);
+        r.cut_right(GAP);
+        ui.slider(r, v, Sign::Sun, Slide::Light, &part(v));
+        ui.p.fill(b, 19.0, c.card);
+        ui.icon_button(b, Sign::Screen, Act::Open(Panel::Display));
         a.cut_top(10.0);
     }
     volume(ui, a.cut_top(38.0));
     a.cut_top(10.0);
     let s = &st.switches;
     let first = [
-        (g::QUIET, tr("Quiet"), s.quiet, Act::Switch(Switch::Quiet)),
-        (g::NIGHT, tr("Night light"), s.night, Act::Switch(Switch::Night)),
-        (g::AWAKE, tr("Stay awake"), s.awake, Act::Switch(Switch::Awake)),
-        (g::SHOT, tr("Screenshot"), false, Act::Run(SHOT)),
+        (Sign::Quiet, tr("Quiet"), s.quiet, Act::Switch(Switch::Quiet)),
+        (Sign::Moon, tr("Night light"), s.night, Act::Switch(Switch::Night)),
+        (Sign::Awake, tr("Stay awake"), s.awake, Act::Switch(Switch::Awake)),
+        (Sign::Shot, tr("Screenshot"), false, Act::Run(SHOT)),
     ];
     let second = [
-        (g::PICKER, tr("Colour picker"), false, Act::Run(PICKER)),
-        (g::CAST, tr("Record"), st.desk.cast, if st.desk.cast { Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]) } else { Act::OmarchyMenu("trigger.capture.screenrecord") }),
-        (g::THEME, tr("Look"), false, Act::OmarchyMenu("style")),
-        (g::UPDATE, tr("Update"), s.update, Act::Run(UPDATE)),
+        (Sign::Picker, tr("Colour picker"), false, Act::Run(PICKER)),
+        (Sign::Record, tr("Record"), st.desk.cast, if st.desk.cast { Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]) } else { Act::OmarchyMenu("trigger.capture.screenrecord") }),
+        (Sign::Theme, tr("Look"), false, Act::OmarchyMenu("style")),
+        (Sign::Update, tr("Update"), s.update, Act::Run(UPDATE)),
     ];
     for tiles in [first, second] {
         for ((glyph, label, on, act), r) in tiles.into_iter().zip(a.cut_top(SMALL).columns(4, GAP)) {
@@ -187,15 +201,16 @@ fn quick(ui: &mut Ui, mut a: Rect) {
     }
     a.cut_top(4.0);
     let mut foot = a.cut_top(36.0);
-    ui.icon_button(foot.cut_right(36.0), g::POWER, Act::OmarchyMenu("system"));
-    ui.icon_button(foot.cut_right(36.0), g::SETTINGS, Act::Open(Panel::Settings));
+    ui.icon_button(foot.cut_right(36.0), Sign::Power, Act::OmarchyMenu("system"));
+    ui.icon_button(foot.cut_right(36.0), Sign::Settings, Act::Open(Panel::Settings));
     if let Some(s) = ui.out.spots.last_mut() {
         // Those of Omarchy, as before.
         s.alt = Some(Act::OmarchyMenu("setup"));
     }
-    ui.icon_button(foot.cut_right(36.0), g::LOCK, Act::Run(&["omarchy-system-lock"]));
+    ui.icon_button(foot.cut_right(36.0), Sign::Lock, Act::Run(&["omarchy-system-lock"]));
     if let Some(b) = &st.power.battery {
-        ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, battery_color(b, &c, c.text));
+        let cell = Cell { full: b.percent as f32 / 100.0, plugged: b.charging || b.plugged, number: false };
+        signs::battery(ui.p, &c, st.cfg.battery_signs(), cell, foot.cut_left(26.0), 20.0, battery_color(b, &c, c.text));
         foot.cut_left(6.0);
         let left = b.minutes.map(|m| format!(" · {}", span(m * 60))).unwrap_or_default();
         ui.text(&(percent(b.percent) + &left), foot, 12.5, 400, c.dim);
@@ -205,49 +220,141 @@ fn quick(ui: &mut Ui, mut a: Rect) {
 // ---------- Wi-Fi, Bluetooth, sound ----------
 
 fn wifi(ui: &mut Ui, mut a: Rect) {
-    let st = ui.st;
+    let (st, c) = (ui.st, ui.c);
     let on = st.net.radio.unwrap_or(false);
     head(ui, &mut a, "Wi-Fi", st.net.radio.map(|on| (on, Act::Radio(!on))));
     more(ui, &mut a, tr("More about the network"), "network");
+    if st.net.online() {
+        let three = a.cut_bottom(36.0).columns(3, GAP);
+        a.cut_bottom(GAP);
+        let summon = |what: &'static [&'static str]| Act::Entry(what);
+        ui.button(three[0], None, tr("Speed test"), Kind::Normal, summon(&["omarchy-shell", "shell", "summon", "omarchy.speedtest"]));
+        ui.button(three[1], None, tr("QR code"), Kind::Normal, summon(&["omarchy-shell", "shell", "summon", "omarchy.wifiqr"]));
+        ui.button(three[2], None, "DNS", Kind::Normal, Act::OmarchyMenu("setup.network.dns"));
+        let two = a.cut_bottom(WIDE).columns(2, GAP);
+        a.cut_bottom(10.0);
+        let l = &st.link;
+        let ms = |v: Option<f64>| v.map_or("–".into(), |v| format!("{v:.0} ms"));
+        let or = |t: &str| if t.is_empty() { "–".to_string() } else { t.to_string() };
+        for (r, sign, name, says) in [(two[0], Sign::Globe, or(&l.ip), or(&l.gateway)), (two[1], Sign::Pulse, or(&l.speed), format!("{} · {}", ms(l.near), ms(l.far)))] {
+            ui.p.fill(r, 17.0, c.card);
+            let mut i = r.inset(12.0, 0.0);
+            ui.sign(sign, i.cut_left(24.0), 19.0, c.dim);
+            i.cut_left(8.0);
+            ui.text(&name, rect(i.x, i.cy() - 18.0, i.w, 18.0), 12.5, 600, c.text);
+            ui.text(&says, rect(i.x, i.cy() + 1.0, i.w, 16.0), 11.5, 400, c.dim);
+        }
+    }
+    if let Some(name) = &st.joins {
+        ui.text(&tr("Password for {}").replace("{}", name), a.cut_top(22.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        let mut r = a.cut_top(40.0);
+        a.cut_top(10.0);
+        let label = tr("Connect");
+        let w = ui.p.measure(label, 13.0, 600) + 32.0;
+        ui.button(r.cut_right(w), None, label, Kind::Primary, Act::Submit(Field::Secret));
+        r.cut_right(GAP);
+        ui.field(r, Field::Secret, tr("Password"));
+    }
     match &st.networks {
-        _ if !on => ui.empty(a, g::WIFI_OFF, tr("Wi-Fi is off"), ""),
-        None => ui.empty(a, g::WIFI[4], tr("Looking for networks…"), ""),
-        Some(n) if n.is_empty() => ui.empty(a, g::WIFI[0], tr("No networks here"), ""),
+        _ if !on => ui.empty(a, Sign::WifiOff, tr("Wi-Fi is off"), ""),
+        None => ui.empty(a, Sign::Wifi(4), tr("Looking for networks…"), ""),
+        Some(n) if n.is_empty() => ui.empty(a, Sign::Wifi(0), tr("No networks here"), ""),
         Some(n) => ui.out.lists.push((List::Networks, a, n.len() as f32 * ROW)),
     }
 }
 fn bluetooth(ui: &mut Ui, mut a: Rect) {
-    let b = &ui.st.bluetooth;
+    let (st, b) = (ui.st, &ui.st.bluetooth);
     head(ui, &mut a, "Bluetooth", b.on.map(|on| (on, Act::Bluetooth(!on))));
-    more(ui, &mut a, tr("Add a device"), "bluetooth");
-    match b.devices.len() {
-        _ if b.on != Some(true) => ui.empty(a, g::BLUETOOTH_OFF, tr("Bluetooth is off"), ""),
-        0 => ui.empty(a, g::BLUETOOTH, tr("No devices yet"), ""),
+    let mut foot = a.cut_bottom(36.0);
+    a.cut_bottom(10.0);
+    if b.on == Some(true) {
+        let half = foot.cut_left((foot.w - GAP) / 2.0);
+        foot.cut_left(GAP);
+        let seeks = st.busy.as_deref() == Some(devices::SCAN);
+        let label = match () {
+            _ if seeks => tr("Looking around…"),
+            _ if st.failed.as_deref() == Some(devices::SCAN) => tr("That did not work"),
+            _ => tr("Add a device"),
+        };
+        ui.button(half, None, label, Kind::Primary, Act::Scan);
+    }
+    ui.button(foot, None, tr("More"), Kind::Normal, Act::OmarchyPanel("bluetooth".into()));
+    match b.devices.len() + st.near.len() {
+        _ if b.on != Some(true) => ui.empty(a, Sign::BluetoothOff, tr("Bluetooth is off"), ""),
+        0 => ui.empty(a, Sign::Bluetooth, tr("No devices yet"), ""),
         n => ui.out.lists.push((List::Devices, a, n as f32 * ROW)),
     }
 }
+const CAPTION: f32 = 32.0;
+/// The outputs, then the microphone, then what plays.
+fn sound_height(st: &State) -> f32 {
+    let s = &st.sound;
+    let mics = if s.inputs.is_empty() { 0.0 } else { CAPTION + 46.0 + if s.inputs.len() > 1 { s.inputs.len() as f32 * ROW } else { 0.0 } };
+    let plays = if s.programs.is_empty() { 0.0 } else { CAPTION + s.programs.len() as f32 * PLAYS };
+    s.outputs.len() as f32 * ROW + mics + plays
+}
+const PLAYS: f32 = 42.0;
 fn sound(ui: &mut Ui, mut a: Rect) {
     let st = ui.st;
     head(ui, &mut a, tr("Sound"), None);
-    more(ui, &mut a, tr("Microphone and programs"), "audio");
+    more(ui, &mut a, tr("More about the sound"), "audio");
     volume(ui, a.cut_top(38.0));
     a.cut_top(10.0);
     if !st.sound.listening.is_empty() {
         let mut r = a.cut_top(26.0);
-        ui.p.icon(g::MIC, r.cut_left(26.0), 15.0, ui.c.warn);
+        ui.icon(Sign::Mic, r.cut_left(26.0), 15.0, ui.c.warn);
         ui.text(&tr("{} is listening").replace("{}", &st.sound.listening.join(", ")), r, 12.5, 400, ui.c.dim);
     }
-    ui.out.lists.push((List::Outputs, a, st.sound.outputs.len() as f32 * ROW));
+    ui.out.lists.push((List::Outputs, a, sound_height(st)));
+}
+fn sound_list(ui: &mut Ui) {
+    let (s, c, w) = (&ui.st.sound, ui.c, ui.p.area().w);
+    let mut y = 0.0;
+    for (id, name) in &s.outputs {
+        let sign = if id.starts_with("bluez") { Sign::Headphones } else { Sign::Speaker };
+        row_at(ui, y, sign, name, "", *id == s.output, Act::Output(id.clone()));
+        y += ROW;
+    }
+    if !s.inputs.is_empty() {
+        ui.text(tr("Microphone"), rect(4.0, y + 6.0, w - 8.0, CAPTION - 8.0), 12.5, 600, c.dim);
+        y += CAPTION;
+        let r = rect(0.0, y, w, 38.0);
+        let v = ui.st.slide(Slide::Mic, if s.deaf { 0.0 } else { s.mic });
+        ui.slider(r, v, Sign::Mic, Slide::Mic, &if s.deaf { tr("Muted").to_string() } else { part(v) });
+        ui.spot(rect(r.x, r.y, r.h, r.h), None, Act::Deaf);
+        y += 46.0;
+        for (id, name) in s.inputs.iter().filter(|_| s.inputs.len() > 1) {
+            row_at(ui, y, Sign::Mic, name, "", *id == s.input, Act::Input(id.clone()));
+            y += ROW;
+        }
+    }
+    if !s.programs.is_empty() {
+        ui.text(tr("Programs"), rect(4.0, y + 6.0, w - 8.0, CAPTION - 8.0), 12.5, 600, c.dim);
+        y += CAPTION;
+    }
+    for p in &s.programs {
+        let Some(id) = p.streams.first().copied() else { continue };
+        let mut r = rect(4.0, y, w - 4.0, 32.0);
+        ui.text(&p.name, r.cut_left(122.0), 12.5, 400, c.text);
+        r.cut_left(8.0);
+        let v = ui.st.slide(Slide::Program(id), if p.muted { 0.0 } else { p.volume });
+        ui.slider(r, v.min(1.0), if p.muted { Sign::Mute } else { Sign::Sound(v) }, Slide::Program(id), &if p.muted { tr("Muted").to_string() } else { part(v) });
+        ui.spot(rect(r.x, r.y, r.h, r.h), None, Act::Quieten(id));
+        y += PLAYS;
+    }
 }
 /// A row of a list: something that can be chosen.
-fn row(ui: &mut Ui, i: usize, glyph: char, name: &str, sub: &str, on: bool, act: Act) {
+fn row(ui: &mut Ui, i: usize, sign: Sign, name: &str, sub: &str, on: bool, act: Act) {
+    row_at(ui, i as f32 * ROW, sign, name, sub, on, act);
+}
+fn row_at(ui: &mut Ui, y: f32, sign: Sign, name: &str, sub: &str, on: bool, act: Act) {
     let (c, w) = (ui.c, ui.p.area().w);
-    let r = rect(0.0, i as f32 * ROW, w, ROW).inset(0.0, 2.0);
+    let r = rect(0.0, y, w, ROW).inset(0.0, 2.0);
     if on {
         ui.p.fill(r, 13.0, c.accent.alpha(0.24));
     }
     let mut a = r.inset(12.0, 0.0);
-    ui.p.icon(glyph, a.cut_left(20.0), 18.0, if on { c.accent } else { c.text });
+    ui.sign(sign, a.cut_left(20.0), 18.0, if on { c.accent } else { c.text });
     a.cut_left(12.0);
     if on {
         ui.p.check(a.cut_right(18.0).center(18.0, 18.0), 2.0, c.accent);
@@ -279,22 +386,20 @@ pub fn draw_list(ui: &mut Ui, l: List) {
                 } else {
                     tr("Open")
                 };
-                row(ui, i, g::WIFI[(*strength as usize).min(4)], name, state(name, *used, rest), *used, Act::Join(i));
+                row(ui, i, Sign::Wifi((*strength as u32).min(4)), name, state(name, *used, rest), *used, Act::Join(i));
             }
         }
         List::Devices => {
             for (i, d) in st.bluetooth.devices.iter().enumerate() {
                 let says = state(&d.path, d.connected, tr("Not connected"));
                 let full = d.battery.map(|b| format!("{says} · {}", percent(b)));
-                row(ui, i, device_glyph(&d.kind), &d.name, full.as_deref().unwrap_or(says), d.connected, Act::Device(d.path.clone(), !d.connected));
+                row(ui, i, device_sign(&d.kind), &d.name, full.as_deref().unwrap_or(says), d.connected, Act::Device(d.path.clone(), !d.connected));
+            }
+            for (i, d) in st.near.iter().enumerate() {
+                row(ui, st.bluetooth.devices.len() + i, device_sign(&d.kind), &d.name, state(&d.path, false, tr("New")), false, Act::Pair(d.path.clone()));
             }
         }
-        List::Outputs => {
-            for (i, (id, name)) in st.sound.outputs.iter().enumerate() {
-                let glyph = if id.starts_with("bluez") { g::HEADPHONES } else { g::SPEAKER };
-                row(ui, i, glyph, name, "", *id == st.sound.output, Act::Output(id.clone()));
-            }
-        }
+        List::Outputs => sound_list(ui),
         List::Menu => menu_lines(ui),
         List::Clips => crate::panels::clipboard::draw_list(ui),
         List::Start => crate::panels::start::draw_list(ui),
@@ -302,6 +407,8 @@ pub fn draw_list(ui: &mut Ui, l: List) {
         List::Windows => crate::panels::windows::draw_list(ui),
         List::Agents => crate::panels::agents::draw_list(ui),
         List::Settings => crate::panels::settings::draw_list(ui),
+        List::Choice => crate::panels::settings::draw_choices(ui),
+        List::Under => crate::panels::settings::draw_under(ui),
         List::Todos | List::Day | List::Notes => {}
     }
 }
@@ -311,12 +418,12 @@ pub fn draw_list(ui: &mut Ui, l: List) {
 fn weather(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     match &st.weather {
-        None => ui.empty(a.cut_top(90.0), g::RAIN, tr("No weather yet"), tr("It comes as soon as there is a connection")),
+        None => ui.empty(a.cut_top(90.0), Sign::Rain, tr("No weather yet"), tr("It comes as soon as there is a connection")),
         Some(w) => {
             let mut h = a.cut_top(64.0);
             a.cut_top(10.0);
-            let (glyph, col) = sky(w.code, night(st, minutes(st.now)), &c);
-            ui.p.icon(glyph, h.cut_left(56.0), 44.0, col);
+            let now = sky(w.code, night(st, minutes(st.now)));
+            ui.icon(now, h.cut_left(56.0), 46.0, sky_color(now, &c));
             h.cut_left(12.0);
             let temp = format!("{}°", w.temp);
             let wide = ui.p.measure(&temp, 34.0, 600) + 14.0;
@@ -329,9 +436,9 @@ fn weather(ui: &mut Ui, mut a: Rect) {
             a.cut_top(10.0);
             ui.p.fill(box_, 17.0, c.card);
             for ((hour, temp, code), r) in w.hours.iter().zip(box_.inset(8.0, 8.0).columns(5, 0.0)) {
-                let (glyph, col) = sky(*code, night(st, hour * 60), &c);
+                let then = sky(*code, night(st, hour * 60));
                 ui.center(&clock(hour.rem_euclid(24) * 60, st.cfg.h24), rect(r.x, r.y, r.w, 14.0), 11.0, 400, c.dim);
-                ui.p.icon(glyph, rect(r.x, r.y + 17.0, r.w, 22.0), 19.0, col);
+                ui.icon(then, rect(r.x, r.y + 17.0, r.w, 22.0), 21.0, sky_color(then, &c));
                 ui.center(&format!("{temp}°"), rect(r.x, r.y + 43.0, r.w, 16.0), 12.5, 600, c.text);
             }
             let (low, high) = w.days.iter().fold((99, -99), |s, d| (s.0.min(d.1), s.1.max(d.2)));
@@ -344,8 +451,8 @@ fn weather(ui: &mut Ui, mut a: Rect) {
                     None => date.clone(),
                 };
                 ui.text(&name, r.cut_left(58.0), 12.5, 600, c.text);
-                let (glyph, col) = sky(*code, false, &c);
-                ui.p.icon(glyph, r.cut_left(24.0), 17.0, col);
+                let then = sky(*code, false);
+                ui.icon(then, r.cut_left(24.0), 19.0, sky_color(then, &c));
                 ui.text(&if *rain >= 20 { format!("{rain}%") } else { String::new() }, r.cut_left(46.0).inset(8.0, 0.0), 11.5, 400, c.accent);
                 ui.right(&format!("{max}°"), r.cut_right(34.0), 12.5, 600, c.text);
                 ui.right(&format!("{min}°"), r.cut_left(34.0), 12.5, 400, c.dim);
@@ -364,7 +471,7 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     let mut h = a.cut_top(30.0);
     ui.text(tr("Around the world"), h.cut_left(200.0).inset(6.0, 0.0), 12.5, 600, c.dim);
     ui.spot(rect(h.right() - 34.0, h.y, 34.0, 30.0), Some(15.0), Act::OmarchyPanel("elsewhen".into()));
-    ui.p.icon(g::RIGHT, rect(h.right() - 34.0, h.y, 34.0, 30.0), 16.0, c.dim);
+    ui.icon(Sign::Right, rect(h.right() - 34.0, h.y, 34.0, 30.0), 16.0, c.dim);
     a.cut_top(4.0);
     for (name, ahead) in st.cities.iter().take(6) {
         let mut r = a.cut_top(30.0).inset(6.0, 0.0);
@@ -383,13 +490,28 @@ fn weather(ui: &mut Ui, mut a: Rect) {
 
 // ---------- the computer ----------
 
+/// A second graphics card, and memory on the disk: not everybody has them.
+fn more_tiles(st: &State) -> usize {
+    (st.stats.swap_total > 0) as usize + st.card.is_some() as usize
+}
+fn meter(ui: &mut Ui, r: Rect, sign: Sign, name: &str, says: &str, v: f32) {
+    let c = ui.c;
+    ui.p.fill(r, 17.0, c.card);
+    let mut i = r.inset(12.0, 0.0);
+    let k = i.cut_left(34.0);
+    ui.p.ring(k.cx(), k.cy(), 15.0, 3.2, v, load_color(&c, v), c.track);
+    ui.icon(sign, k, 15.0, c.text);
+    i.cut_left(10.0);
+    ui.text(name, rect(i.x, i.cy() - 18.0, i.w, 18.0), 13.0, 600, c.text);
+    ui.text(says, rect(i.x, i.cy() + 1.0, i.w, 16.0), 11.5, 400, c.dim);
+}
 fn system(ui: &mut Ui, mut a: Rect) {
     let (st, c, s) = (ui.st, ui.c, &ui.st.stats);
     let r = a.cut_top(124.0);
     a.cut_top(10.0);
     ui.p.fill(r, 17.0, c.card);
     let mut h = rect(r.x + 14.0, r.y + 8.0, r.w - 28.0, 28.0);
-    ui.p.icon(g::CPU, h.cut_left(20.0), 18.0, c.dim);
+    ui.icon(Sign::Cpu, h.cut_left(20.0), 18.0, c.dim);
     h.cut_left(8.0);
     ui.text(tr("Processor"), h, 13.0, 600, c.text);
     let heat = s.heat.map(|t| format!("{t:.0}°  ·  ")).unwrap_or_default();
@@ -400,22 +522,29 @@ fn system(ui: &mut Ui, mut a: Rect) {
     let gpu = s.gpu.map_or("–".to_string(), part);
     let warm = s.gpu_heat.map(|t| format!("  ·  {t:.0}°")).unwrap_or_default();
     let tiles = [
-        [(g::MEMORY, tr("Memory"), format!("{} / {}", bytes(s.used), bytes(s.total)), s.memory()), (g::GPU, tr("Graphics"), gpu + &warm, s.gpu.unwrap_or(0.0))],
+        [(Sign::Memory(s.memory()), tr("Memory"), format!("{} / {}", bytes(s.used), bytes(s.total)), s.memory()), (Sign::Gpu, tr("Graphics"), gpu + &warm, s.gpu.unwrap_or(0.0))],
         [
-            (g::DISK, tr("Disk"), format!("{} {}", bytes(s.disk_free), tr("free")), disk),
-            (g::HEAT, tr("Temperature"), s.heat.map_or("–".into(), |t| format!("{t:.0}°")), s.heat.map_or(0.0, |t| (t - 30.0) / 70.0)),
+            (Sign::Disk, tr("Disk"), format!("{} {}", bytes(s.disk_free), tr("free")), disk),
+            (Sign::Heat, tr("Temperature"), s.heat.map_or("–".into(), |t| format!("{t:.0}°")), s.heat.map_or(0.0, |t| (t - 30.0) / 70.0)),
         ],
     ];
     for two in tiles {
-        for ((glyph, name, says, v), r) in two.into_iter().zip(a.cut_top(WIDE).columns(2, GAP)) {
-            ui.p.fill(r, 17.0, c.card);
-            let mut i = r.inset(12.0, 0.0);
-            let k = i.cut_left(34.0);
-            ui.p.ring(k.cx(), k.cy(), 15.0, 3.2, v, load_color(&c, v), c.track);
-            ui.p.icon(glyph, k, 14.0, c.text);
-            i.cut_left(10.0);
-            ui.text(name, rect(i.x, i.cy() - 18.0, i.w, 18.0), 13.0, 600, c.text);
-            ui.text(&says, rect(i.x, i.cy() + 1.0, i.w, 16.0), 11.5, 400, c.dim);
+        for ((sign, name, says, v), r) in two.into_iter().zip(a.cut_top(WIDE).columns(2, GAP)) {
+            meter(ui, r, sign, name, &says, v);
+        }
+        a.cut_top(GAP);
+    }
+    let mut last = vec![];
+    if s.swap_total > 0 {
+        last.push((Sign::Swap, tr("Swap").to_string(), format!("{} / {}", bytes(s.swap_used), bytes(s.swap_total)), s.swap_used as f32 / s.swap_total as f32));
+    }
+    if let Some(k) = &st.card {
+        last.push((Sign::Gpu, k.name.clone(), k.busy.map_or(tr("Asleep").to_string(), |(v, t)| format!("{}  ·  {t:.0}°", part(v))), k.busy.map_or(0.0, |b| b.0)));
+    }
+    if !last.is_empty() {
+        let n = last.len();
+        for ((sign, name, says, v), r) in last.into_iter().zip(a.cut_top(WIDE).columns(n, GAP)) {
+            meter(ui, r, sign, &name, &says, v);
         }
         a.cut_top(GAP);
     }
@@ -424,11 +553,11 @@ fn system(ui: &mut Ui, mut a: Rect) {
     a.cut_top(10.0);
     ui.p.fill(r, 17.0, c.card);
     let mut i = r.inset(12.0, 0.0);
-    ui.p.icon(g::NETWORK, i.cut_left(34.0), 20.0, c.text);
+    ui.icon(Sign::Network, i.cut_left(34.0), 20.0, c.text);
     i.cut_left(10.0);
     ui.text(tr("Network"), i, 13.0, 600, c.text);
     ui.right(&format!("↓ {}    ↑ {}", speed(s.down), speed(s.up)), i, 12.5, 400, c.dim);
-    ui.button(a.cut_top(36.0), None, tr("Open the activity monitor"), crate::draw::ui::Kind::Normal, Act::Run(ACTIVITY));
+    ui.button(a.cut_top(36.0), None, tr("Open the activity monitor"), Kind::Normal, Act::Run(ACTIVITY));
 }
 /// Bytes in a second, in short.
 fn speed(v: f64) -> String {

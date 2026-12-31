@@ -7,8 +7,10 @@ use crate::draw::color::Color;
 use crate::draw::glass::{self, Glass, Shadow, Shape};
 use crate::draw::motion::{Animated, Motion};
 use crate::draw::paint::{gradient, light, sk, Fonts, Painter};
+use crate::draw::signs::{self, Sign};
 use crate::draw::ui::{List, Out, Shot, Spot, Ui};
 use crate::draw::{rect, Rect};
+use crate::hide::LINE;
 use crate::logic::edit::{Move, TextBox};
 use crate::panels::strip::{self, Form};
 use crate::panels::{quick, views};
@@ -22,12 +24,14 @@ pub const BANDS: usize = 5;
 const ROOM: f32 = glass::REACH + 14.0;
 const PANEL_RADIUS: f32 = 28.0;
 const PILL_RADIUS: f32 = 24.0;
-/// Between two pills, and between the strip and the sides of the screen.
+/// Between the strip and the sides of the screen.
 const GAP: f32 = 8.0;
 /// How long the caret is on, and then off.
 const BLINK: Duration = Duration::from_millis(530);
 /// How much larger the icon of a program gets under the pointer, and how far that reaches.
 const MAGNIFY: f32 = 0.26;
+/// How bright the strip is while nobody is there.
+const DIM: f32 = 0.22;
 const NEAR: f32 = 46.0;
 
 /// How tall the surface has to be, on a screen that has room for it.
@@ -48,8 +52,8 @@ struct Page {
     picture: Picture,
     out: Out,
     lists: Vec<(List, Rect, f32, Picture, Vec<Spot>)>,
-    /// The list it belongs to, and its place there.
-    ring: Option<(List, Rect, f32)>,
+    /// The list it belongs to, unless it is outside of them, and its place there.
+    ring: Option<(Option<List>, Rect, f32)>,
 }
 
 /// The light under the pointer.
@@ -129,6 +133,13 @@ pub struct Scene {
     shadow: Shadow,
     /// Of the surface, which is as wide as the screen.
     width: f32,
+    /// How much there is of the line that stays while the strip is away, and how bright all of it is.
+    line: Animated,
+    light: Animated,
+    /// The strip was away the last time.
+    was_away: bool,
+    /// It has been laid out before.
+    begun: bool,
     scrolls: HashMap<List, Animated>,
     /// Programs that have just been opened, and since when.
     hops: HashMap<String, Instant>,
@@ -155,6 +166,10 @@ impl Scene {
             items: vec![],
             shadow: Shadow::new(scale, strength(&st)),
             width,
+            line: Animated::new(0.0),
+            light: Animated::new(1.0),
+            was_away: false,
+            begun: false,
             scrolls: HashMap::new(),
             hops: HashMap::new(),
             levels: [0.0; BANDS],
@@ -187,19 +202,44 @@ impl Scene {
     }
     /// Something is known now that was not before: draw the views again, and head for their places.
     pub fn refresh(&mut self, now: Instant) {
+        self.st.turn(now);
         let (form, row) = layout(&self.st, &self.fonts, self.width);
-        let first = self.items.is_empty();
+        let first = !std::mem::replace(&mut self.begun, true);
         let host = self.st.open.map(|p| (self.st.host(p), p));
+        let hops = !self.hop().is_zero();
+        let (away, corners) = (self.st.tucked(), self.st.cfg.corners.clamp(0, 100) as f32 / 100.0);
+        // Out of the way it goes over the edge, and the one in the middle becomes the line.
+        let beyond = |id: Isle, r: Rect| match id {
+            Isle::Pill => Shape { rect: self.st.line(), radius: LINE.1 / 2.0 },
+            _ => Shape { rect: r.offset(0.0, -r.bottom() - 6.0), radius: (r.h / 2.0).min(PILL_RADIUS) * corners },
+        };
         for i in self.items.iter_mut().filter(|i| !row.iter().any(|r| r.0 == i.id) && !i.going()) {
             i.there.go(now, 0.0, self.motion.retreat());
+            if away {
+                i.glass.move_to(beyond(i.id, i.glass.target().rect), self.motion.retreat(), now);
+            }
         }
+        for (a, to, on) in [
+            (&mut self.line, if self.st.traced(now) { 1.0 } else { 0.0 }, if self.st.resting() { self.motion.fade() } else { self.motion.retreat() }),
+            (&mut self.light, if self.st.dimmed() { DIM } else { 1.0 }, if self.st.dimmed() { self.motion.fade() } else { self.motion.follow() }),
+        ] {
+            if first {
+                a.set(to);
+            } else if a.target() != to {
+                a.go(now, to, on);
+            }
+        }
+        let back = std::mem::replace(&mut self.was_away, away);
         for (id, r) in &row {
             let panel = host.filter(|h| h.0 == *id).map(|h| h.1);
             let page = record(&self.st, &self.fonts, *id, panel, form, (r.w, r.h));
-            let to = Shape { rect: *r, radius: if panel.is_some() { PANEL_RADIUS } else { (r.h / 2.0).min(PILL_RADIUS) } };
+            let to = Shape { rect: *r, radius: corners * if panel.is_some() { PANEL_RADIUS } else { (r.h / 2.0).min(PILL_RADIUS) } };
             let Some(item) = self.items.iter_mut().find(|i| i.id == *id) else {
-                let mut i = Item::new(*id, page, to, now);
-                if !first {
+                let mut i = Item::new(*id, page, if back { beyond(*id, *r) } else { to }, now);
+                if back {
+                    i.glass.move_to(to, self.motion.panel(), now);
+                }
+                if !first || back {
                     i.there = Animated::new(0.0);
                     i.there.go(now, 1.0, self.motion.follow());
                 }
@@ -235,7 +275,7 @@ impl Scene {
                 item.came = now;
             } else if *id == Isle::Apps {
                 let known = |c: &str| old.out.icons.iter().any(|i| i.class == c);
-                for i in item.page.out.icons.iter().filter(|i| !known(&i.class) && !self.motion.hop().is_zero()) {
+                for i in item.page.out.icons.iter().filter(|i| !known(&i.class) && hops) {
                     self.hops.insert(i.class.clone(), now);
                 }
             }
@@ -253,11 +293,38 @@ impl Scene {
         self.hover(now);
     }
 
+    /// How long an icon hops, if it does.
+    fn hop(&self) -> Duration {
+        if self.st.cfg.hop {
+            self.motion.hop()
+        } else {
+            Duration::ZERO
+        }
+    }
+
     // ---- drawing ----
 
     /// Does anything still move?
     pub fn alive(&self, now: Instant) -> bool {
-        self.items.iter().any(|i| i.alive(now, &self.motion)) || self.scrolls.values().any(|a| !a.settled(now)) || self.hops.values().any(|t| now.saturating_duration_since(*t) < self.motion.hop())
+        !self.line.settled(now)
+            || !self.light.settled(now)
+            || self.items.iter().any(|i| i.alive(now, &self.motion))
+            || self.scrolls.values().any(|a| !a.settled(now))
+            || self.hops.values().any(|t| now.saturating_duration_since(*t) < self.hop())
+    }
+    /// There is nothing to be seen at all.
+    pub fn blank(&self, now: Instant) -> bool {
+        self.items.is_empty() && self.line.target() == 0.0 && !self.alive(now)
+    }
+    /// Where the pointer means us, although there is no glass: the edge that calls the strip, and while it is there because of
+    /// that, what is between and above the pills.
+    pub fn edges(&self) -> Option<Rect> {
+        if self.st.tucked() {
+            return self.st.listens().then(|| self.st.edge());
+        }
+        let all = self.st.away.peek.then(|| self.targets())?;
+        let (from, to) = (all.iter().map(|s| s.rect.x).reduce(f32::min)?, all.iter().map(|s| s.rect.right()).reduce(f32::max)?);
+        Some(rect(from, 0.0, to - from, self.st.cfg.margin as f32 + strip::H + 6.0))
     }
     /// When the caret blinks next.
     pub fn blinks(&self, now: Instant) -> Option<Duration> {
@@ -283,7 +350,7 @@ impl Scene {
     }
 
     pub fn draw(&mut self, canvas: &Canvas, now: Instant) {
-        let (bloom, hop) = (self.motion.bloom(), self.motion.hop());
+        let (bloom, hop) = (self.motion.bloom(), self.hop());
         self.hops.retain(|_, t| now.saturating_duration_since(*t) < hop);
         self.items.retain(|i| !(i.going() && i.there.settled(now)));
         for i in &mut self.items {
@@ -292,10 +359,28 @@ impl Scene {
                 i.old = None;
             }
         }
+        let light = self.light.value(now).clamp(0.0, 1.0);
+        if light < 0.999 {
+            canvas.save_layer_alpha_f(None, light);
+        }
+        self.trace(canvas, now);
         // The one that is open lies on top of the others.
         let host = self.st.open.map(|p| self.st.host(p));
         for i in self.items.iter().filter(|i| Some(i.id) != host).chain(self.items.iter().filter(|i| Some(i.id) == host)) {
             self.item(canvas, i, now);
+        }
+        if light < 0.999 {
+            canvas.restore();
+        }
+    }
+    /// The line that says that there is something. It is not as bright as it could be, for the sake of the screen.
+    fn trace(&self, canvas: &Canvas, now: Instant) {
+        let a = self.line.value(now).clamp(0.0, 1.0);
+        if a > 0.004 {
+            let (r, p) = (self.st.line(), Painter { canvas, fonts: &self.fonts, size: (self.width, strip::H) });
+            // On a white window as well as on a black one.
+            p.fill(r.inset(-1.0, -1.0), r.h / 2.0 + 1.0, Color::BLACK.alpha(0.3 * a));
+            p.fill(r, r.h / 2.0, self.st.pal.accent.alpha(0.7 * a));
         }
     }
     fn item(&self, canvas: &Canvas, i: &Item, now: Instant) {
@@ -338,9 +423,13 @@ impl Scene {
         c.save();
         c.translate(at);
         c.draw_picture(&p.picture, None, None);
+        if let Some((_, _, q)) = p.ring.filter(|r| live && r.0.is_none()) {
+            let [x, y, w, h] = std::array::from_fn(|k| i.ring[k].value(now));
+            frame(c, rect(x, y, w, h), q, self.st.pal.accent);
+        }
         for (l, r, total, picture, _) in &p.lists {
             let y = if live { self.scrolls.get(l).map_or(0.0, |s| s.value(now)) } else { 0.0 };
-            let ring = p.ring.filter(|r| live && r.0 == *l).map(|(_, _, q)| {
+            let ring = p.ring.filter(|r| live && r.0 == Some(*l)).map(|(_, _, q)| {
                 let [x, y, w, h] = std::array::from_fn(|k| i.ring[k].value(now));
                 (rect(x, y, w, h), q, self.st.pal.accent)
             });
@@ -381,7 +470,7 @@ impl Scene {
                     painter.image(i, s.r.center(w, h), 9.0);
                 }
                 (None, Some(i)) => painter.image(i, s.r.center(48.0, 48.0), 0.0),
-                (None, None) => painter.icon(crate::draw::ui::g::APP, s.r, 34.0, self.st.pal.faint),
+                (None, None) => signs::draw(&painter, &self.st.pal, self.st.cfg.signs(), Sign::App, s.r, 34.0, self.st.pal.faint),
             }
         }
     }
@@ -398,7 +487,7 @@ impl Scene {
             let far = ((x - icon.r.cx()).abs() / NEAR).min(1.0);
             let k = 1.0 + MAGNIFY * near * (1.0 - far * far).max(0.0);
             let hop = self.hops.get(&icon.class).map_or(0.0, |t| {
-                let t = (now.saturating_duration_since(*t).as_secs_f32() / self.motion.hop().as_secs_f32().max(0.001)).min(1.0);
+                let t = (now.saturating_duration_since(*t).as_secs_f32() / self.hop().as_secs_f32().max(0.001)).min(1.0);
                 // Up and down again, and a small one after it.
                 if t < 0.65 {
                     (t / 0.65 * std::f32::consts::PI).sin() * 9.0
@@ -436,7 +525,7 @@ impl Scene {
         let i = &self.items[at];
         let o = i.origin();
         let (x, y) = (x - o.0, y - o.1);
-        for (l, r, _, _, spots) in &i.page.lists {
+        for (l, r, _, _, spots) in i.page.lists.iter().rev() {
             if r.contains(x, y) {
                 let up = self.scrolls.get(l).map_or(0.0, |s| s.target());
                 let hit = spots.iter().rfind(|s| s.r.contains(x - r.x, y - r.y + up))?;
@@ -446,11 +535,11 @@ impl Scene {
         i.page.out.spots.iter().rfind(|s| s.r.contains(x, y)).cloned().map(|s| (at, s))
     }
     fn hover(&mut self, now: Instant) {
-        let on = self.motion.follow();
+        let (on, grows) = (self.motion.follow(), self.st.cfg.magnify);
         let under = self.pointer.and_then(|(x, y)| self.item_at(x, y));
         let hit = self.pointer.and_then(|(x, y)| self.spot_at(x, y)).filter(|s| s.1.glow.is_some());
         for (n, i) in self.items.iter_mut().enumerate() {
-            let near = if under == Some(n) && !i.page.out.icons.is_empty() { 1.0 } else { 0.0 };
+            let near = if grows && under == Some(n) && !i.page.out.icons.is_empty() { 1.0 } else { 0.0 };
             if i.near.target() != near {
                 i.near.go(now, near, on);
             }
@@ -484,6 +573,9 @@ impl Scene {
     }
     pub fn moved(&mut self, x: f32, y: f32, now: Instant) -> Vec<Effect> {
         self.pointer = Some((x, y));
+        if self.st.pointed(self.pointer, self.item_at(x, y).is_some(), now) {
+            self.refresh(now);
+        }
         if let Some(Act::Slide(s)) = self.down {
             let done = self.slide(s, x);
             self.refresh(now);
@@ -521,6 +613,7 @@ impl Scene {
     }
     pub fn left(&mut self, now: Instant) {
         self.pointer = None;
+        self.st.pointed(None, false, now);
         self.st.wins.pointed = None;
         self.st.hover(false);
         self.down = None;
@@ -574,7 +667,8 @@ impl Scene {
             // Beside everything: whoever was typing is done.
             None if matches!(self.st.open, Some(Panel::Clips | Panel::Start | Panel::Windows)) => {}
             None => {
-                self.st.field = None;
+                (self.st.field, self.st.choice) = (None, None);
+                self.st.call(now);
                 self.refresh(now);
             }
         }
@@ -595,10 +689,9 @@ impl Scene {
         let done = match down {
             Act::Slide(s) => {
                 let to = self.st.sliding.take();
-                if s == Slide::Glass {
-                    let v = (self.st.cfg.glass as f64 * 100.0).round() / 100.0;
+                if let (Slide::Amount(key), Some((_, v))) = (s, to) {
                     self.refresh(now);
-                    return vec![Effect::Set("glass", v.into())];
+                    return vec![Effect::Set(key, crate::config::Config::at(key, v))];
                 }
                 let Some((t, (_, v))) = self.st.track.as_mut().zip(to).filter(|_| s == Slide::Song) else {
                     self.refresh(now);
@@ -613,7 +706,14 @@ impl Scene {
             // Only where it was pressed: one can still think twice.
             a if self.over().as_ref() == Some(&a) => {
                 self.begin_at_the_top(&a);
-                self.st.act(a)
+                let done = self.st.act(a.clone());
+                // Below its button, which may have been scrolled.
+                if matches!(a, Act::Choose(_)) {
+                    let below = self.pointer.and_then(|(x, y)| self.spot_at(x, y)).map_or(0.0, |s| s.1.r.bottom() + 6.0);
+                    self.scrolls.remove(&List::Choice);
+                    self.st.choice = self.st.choice.map(|c| (c.0, below));
+                }
+                done
             }
             _ => return vec![],
         };
@@ -627,8 +727,12 @@ impl Scene {
         let Some(i) = self.item_at(x, y).map(|i| &self.items[i]) else { return vec![] };
         let o = i.origin();
         let (x, y) = (x - o.0, y - o.1);
-        let hit = i.page.lists.iter().find(|l| l.1.contains(x, y)).map(|l| (l.0, (l.2 - l.1.h).max(0.0)));
+        let hit = i.page.lists.iter().rfind(|l| l.1.contains(x, y)).map(|l| (l.0, (l.2 - l.1.h).max(0.0)));
         if let Some((l, most)) = hit.filter(|h| h.1 > 0.0) {
+            // What was open at one of its buttons would stay behind.
+            if l == List::Settings {
+                self.st.choice = None;
+            }
             let s = self.scrolls.entry(l).or_insert_with(|| Animated::new(0.0));
             let to = (s.target() + by).clamp(0.0, most);
             // A touchpad moves it by itself, and smoothly.
@@ -643,7 +747,8 @@ impl Scene {
             if i.page.out.leaves.is_some_and(|r| r.contains(x, y)) {
                 return self.act(Act::Day(views::leaf(&self.st, by.signum() as i64)), now);
             }
-            if let Some((up, down)) = i.page.out.wheel.clone() {
+            let part = i.page.out.wheels.iter().find(|w| w.0.contains(x, y)).map(|w| (w.1.clone(), w.2.clone()));
+            if let Some((up, down)) = part.or_else(|| i.page.out.wheel.clone()) {
                 return self.act(if by < 0.0 { up } else { down }, now);
             }
         }
@@ -680,6 +785,10 @@ impl Scene {
                     }
                     Field::Find => {
                         self.scrolls.remove(&List::Settings);
+                    }
+                    Field::Name => {
+                        let done = self.st.set("name", self.st.drafts[&Field::Name].text.trim().into());
+                        self.later.extend(done);
                     }
                     _ => {}
                 }
@@ -734,6 +843,7 @@ impl Scene {
     pub fn restyle(&mut self, now: Instant) {
         self.fonts = Fonts::new(&self.st.cfg.font);
         self.motion = self.st.cfg.motion();
+        self.shadow = Shadow::new(self.shadow.scale(), strength(&self.st));
         self.refresh(now);
     }
     /// Up or down in the list of notifications, with the one that is chosen in view.
@@ -827,11 +937,8 @@ impl Scene {
 
 /// How dark the shadow is. It lies on a wallpaper, so it must not be too dark.
 fn strength(st: &State) -> f32 {
-    if st.pal.dark {
-        0.5
-    } else {
-        0.3
-    }
+    let full = if st.pal.dark { 0.5 } else { 0.3 };
+    full * st.cfg.shadows.clamp(0, 100) as f32 / 100.0
 }
 /// Where every pill goes, and how much of them there is room for. A panel stands where its pill was, as far as the screen
 /// allows it, and the others move only as far as they have to.
@@ -839,7 +946,7 @@ fn layout(st: &State, fonts: &Fonts, width: f32) -> (Form, Vec<(Isle, Rect)>) {
     // A notification is like a small panel: only what is in its way moves.
     let note = || views::note_of(st).map(|_| (Isle::Pill, views::pill_size(st, fonts)));
     let host = st.open.map(|p| (st.host(p), quick::size(st, p))).or_else(note);
-    let mut form = 0;
+    let (mut form, gap, shift) = (0, st.cfg.gap.clamp(0, 40) as f32, st.shift());
     loop {
         let mut all = strip::there(st, form);
         if let Some((h, _)) = host.filter(|h| !all.contains(&h.0)) {
@@ -858,7 +965,7 @@ fn layout(st: &State, fonts: &Fonts, width: f32) -> (Form, Vec<(Isle, Rect)>) {
                 }
             })
             .collect();
-        let sum = |w: &[f32]| w.iter().sum::<f32>() + GAP * (w.len() as f32 - 1.0);
+        let sum = |w: &[f32]| w.iter().sum::<f32>() + gap * (w.len() as f32 - 1.0);
         let shut: Vec<f32> = sizes.iter().map(|s| s.0).collect();
         let at = host.and_then(|h| all.iter().position(|i| *i == h.0));
         let mut wide = shut.clone();
@@ -871,29 +978,29 @@ fn layout(st: &State, fonts: &Fonts, width: f32) -> (Form, Vec<(Isle, Rect)>) {
             continue;
         }
         // The strip as it is without a panel, in the middle.
-        let mut x = ((width - sum(&shut)) / 2.0).round();
-        let mut left: Vec<f32> = shut.iter().map(|w| (x, x += w + GAP).0).collect();
+        let mut x = ((width - sum(&shut)) / 2.0).round() + shift.0;
+        let mut left: Vec<f32> = shut.iter().map(|w| (x, x += w + gap).0).collect();
         if let Some(at) = at {
             left[at] = (left[at] + (shut[at] - wide[at]) / 2.0).round();
             for i in at + 1..all.len() {
-                left[i] = left[i].max(left[i - 1] + wide[i - 1] + GAP);
+                left[i] = left[i].max(left[i - 1] + wide[i - 1] + gap);
             }
             for i in (0..at).rev() {
-                left[i] = left[i].min(left[i + 1] - GAP - wide[i]);
+                left[i] = left[i].min(left[i + 1] - gap - wide[i]);
             }
         }
         // Back in from the sides of the screen.
         let mut from = GAP;
         for i in 0..all.len() {
             left[i] = left[i].max(from);
-            from = left[i] + wide[i] + GAP;
+            from = left[i] + wide[i] + gap;
         }
         let mut to = width - GAP;
         for i in (0..all.len()).rev() {
             left[i] = left[i].min(to - wide[i]);
-            to = left[i] - GAP;
+            to = left[i] - gap;
         }
-        let margin = st.cfg.margin as f32;
+        let margin = st.cfg.margin as f32 + shift.1;
         let place = |i: usize| match host.filter(|_| at == Some(i)) {
             Some((_, s)) => rect(left[i], margin, s.0, s.1),
             None => rect(left[i], margin, wide[i], sizes[i].1),
@@ -907,7 +1014,6 @@ fn key(st: &State, id: Isle, panel: Option<Panel>, form: Form) -> (u8, String) {
         // Another menu is another view.
         let which = match p {
             Panel::Start => st.start.here.clone(),
-            Panel::Settings => format!("{:?}", st.page),
             _ => String::new(),
         };
         return (100 + p as u8, which);
@@ -932,11 +1038,11 @@ fn record(st: &State, fonts: &Fonts, id: Isle, panel: Option<Panel>, form: Form,
         (_, Isle::Pill) => views::draw_pill(ui),
         _ => strip::draw(ui, id, form),
     });
-    let mut ring = None;
+    let mut ring = out.ring.map(|(r, q)| (None, r, q));
     let mut shots = vec![];
     let lists = out.lists.iter().map(|(l, r, total)| {
         let (p, o) = play(st, fonts, (r.w, *total), |ui| views::draw_list(ui, *l));
-        ring = ring.or(o.ring.map(|(r, q)| (*l, r, q)));
+        ring = ring.or(o.ring.map(|(r, q)| (Some(*l), r, q)));
         shots.extend(o.shots.into_iter().map(|s| Shot { r: s.r.offset(r.x, r.y), ..s }));
         (*l, *r, *total, p, o.spots)
     });
@@ -959,6 +1065,12 @@ fn play(st: &State, fonts: &Fonts, size: (f32, f32), view: impl FnOnce(&mut Ui))
     let out = ui.out;
     (r.finish_recording_as_picture(None).expect("a recording that was begun"), out)
 }
+/// The frame around what is chosen.
+fn frame(c: &Canvas, r: Rect, q: f32, col: Color) {
+    let mut p = crate::draw::paint::ink(col);
+    p.set_style(skia_safe::PaintStyle::Stroke).set_stroke_width(1.8);
+    c.draw_rrect(crate::draw::paint::round(r.inset(0.9, 0.9), q), &p);
+}
 /// A list in its place. Where it goes on, it fades out instead of being cut off.
 fn list(c: &Canvas, r: Rect, total: f32, y: f32, picture: &Picture, ring: Option<(Rect, f32, Color)>) {
     const SOFT: f32 = 16.0;
@@ -973,9 +1085,7 @@ fn list(c: &Canvas, r: Rect, total: f32, y: f32, picture: &Picture, ring: Option
     c.translate((r.x, r.y - y));
     c.draw_picture(picture, None, None);
     if let Some((r, q, col)) = ring {
-        let mut p = crate::draw::paint::ink(col);
-        p.set_style(skia_safe::PaintStyle::Stroke).set_stroke_width(1.8);
-        c.draw_rrect(crate::draw::paint::round(r.inset(0.9, 0.9), q), &p);
+        frame(c, r, q, col);
     }
     c.restore();
     if soft {

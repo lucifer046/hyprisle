@@ -52,7 +52,6 @@ fn joined(c: &[char], i: usize) -> bool {
 }
 
 impl TextBox {
-    #[cfg(test)]
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
         Self { text: text.into(), caret: n, anchor: n, preedit: None }

@@ -32,6 +32,24 @@ gets tall while a panel is open. That saves about 40 MB. The input region and th
 others move only as far as they have to. If there is not enough room, everything is measured again in a shorter form. The gap is
 Hyprland's `gaps_out`, read at the start and whenever Hyprland has read its files again.
 
+## Icons
+
+Those of the strip are drawn (`signs.rs`), not taken from a font: so they show levels and wear the colours of the theme. Each one is
+made of parts, a form, what is cut out of it and what lies beside it, and each of the five sets draws these parts in its own way. A
+new one is a line in `art`, and then it is there in all sets. The panels use the same signs. Omarchy names the entries of its menu with glyphs of a font, and `Sign::of` finds ours for them.
+
+## Hiding
+
+`hide.rs` decides from what Hyprland says about the windows on our screen (`Cover` in `desk.rs`). While the strip is away its room
+at the edge goes back to the windows; a look at it (`peek`) gives none of it back, so no window moves. A few units of the edge stay in
+the input region and call it. Over a window in full screen the layer is on top (`above`) only if the edge should answer there.
+
+The other pills go over the edge, and the one in the middle becomes the line: the same five numbers on springs. The line fades out,
+and then no frame is drawn, nothing is lit and the computer is not looked at, until something happens.
+
+What stays in one place burns into an OLED screen. So the strip has eight places a pixel or two apart, one for every three minutes;
+it goes on with the minute, for which it wakes anyway. Hyprland says when nobody is there (`ext-idle-notify`), and it gets dark.
+
 ## Glass
 
 Omarchy has the blur of Hyprland switched off, as a rule, and then sharp letters shine through. A pill lies on the wallpaper, but
@@ -44,6 +62,18 @@ lags behind another. Views are painted once into a picture and moved as such.
 ## Threads
 
 The loop owns all state. Each source has a thread that sleeps until something is reported and answers with a message.
+
+What cannot report by itself, such as the scale of a display or the health of the battery, is asked for (`facts.rs`) when its panel
+opens, after a change, and every few seconds while the battery, the network or the computer is looked at. A second graphics card that
+sleeps is only looked at from outside, because a question would wake it. Changes go through Omarchy's own tools, so they are kept
+where Omarchy keeps them. A Wi-Fi password goes to its tool through a pipe, never as a word of the command.
+
+## The bar of Omarchy
+
+`omarchy.rs` reads which widgets are on it, and again whenever `shell.json` changes. What we have ourselves goes into the status pill
+in the same order, known by the last word of its name, because a copy that somebody has made is called `name.audio`. All others go
+into the pill beside it and open their own panel. Their icon is a picture, a sign that suits the name, or the one that their code
+puts on the button. Omarchy keeps plugins apart on purpose, so we do not reach into theirs for what they draw while they run.
 
 ## In place of Omarchy
 
@@ -60,7 +90,7 @@ file, and the shell writes down what it knows. So the dock is switched off once 
 they go, and is looked at again after that. Omarchy refuses to minimize without its dock, so Super+M is exchanged in the running
 Hyprland like Alt+Tab. The button for it in a title bar still goes to Omarchy and does nothing while the dock is off.
 
-Three plugins in `sources/plugins` run inside of the Omarchy shell. Each counts as a copy of one of Omarchy's own, so the shell
+Four plugins in `sources/plugins` run inside of the Omarchy shell. Each counts as a copy of one of Omarchy's own, so the shell
 switches one off when the other is on, while everything runs.
 
 - **Notifications.** The shell never lets go of `org.freedesktop.Notifications`, so the plugin hands them on, one line of JSON for
@@ -69,6 +99,10 @@ switches one off when the other is on, while everything runs.
 - **Clipboard.** Omarchy's code goes on recording; only its window is replaced. One history, one writer. If we do not answer
   within 0.7 seconds, Omarchy's window opens.
 - **Menu.** We read Omarchy's menu file and name an entry; Omarchy runs it. Questions that tools ask stay in Omarchy's window.
+- **Volume and brightness.** Each change comes to us with its number, because we cannot see all of them ourselves: a screen with a
+  cable, or a volume that is raised in front of the output. If we answer `no`, or not within 0.4 seconds, Omarchy's display
+  shows it, as it does everything else. The shell lets several copies of a plugin run at once. So a copy that somebody has made
+  is noted in `osd-before`, off while we run, and its code is the one that ours goes on with.
 
 What is shared goes through one thread (`omarchy::share`), one after the other, because quick clicks would overtake each other.
 

@@ -2,6 +2,11 @@
 # Most of it is also in the settings panel (the gear in the quick settings), which writes to the same file and needs no restart.
 # After a change by hand: systemctl --user restart hyprisle
 
+# The code of a language, such as "de" or "ja". Empty: that of the desktop.
+language = ""
+# What the greeting calls you. Empty: nothing.
+name = ""
+
 # How it moves: "springy" or "calm"; "relaxed", "normal" or "snappy".
 style = "springy"
 speed = "normal"
@@ -10,6 +15,22 @@ animations = true
 
 # How much body the glass of the pills has, from 0.3 (clear) to 0.95 (almost solid).
 glass = 0.72
+# Black instead of coloured glass, in a dark theme. On an OLED screen those pixels are off.
+black = false
+# How dark the shadows are and how round the corners, from 0 to 100.
+shadows = 100
+corners = 100
+# The thin line around the glass: "off", "normal" or "clear".
+border = "normal"
+# A colour such as "#f472b6". Empty: that of the theme.
+accent = ""
+# The icons in the strip: "line", "solid", "two-tone", "live" (they show how strong, how loud and how full) or "badge".
+icons = "live"
+# Another one of these for the battery. Empty: like the others.
+battery_icon = ""
+# The icons of programs grow under the pointer, and hop when one is opened.
+magnify = true
+hop = true
 # A font family. Empty: the best one that is installed.
 font = ""
 
@@ -19,12 +40,40 @@ week_starts = "monday"
 
 # The pills, from left to right. Leave one out and it is gone. "pill" is always there.
 order = ["start", "apps", "cpu", "memory", "pill", "extras", "status"]
+# What the pill at the right shows. Leave out what you do not need.
+status = ["weather", "keyboard", "microphone", "network", "bluetooth", "sound", "display", "battery", "percent", "quick", "date", "clock"]
+# Of these only what is on your Omarchy bar too, and in the same order.
+same_bar = true
+# Only a ring and a number for the processor and the memory.
+compact = false
+# How far the pills are from each other.
+gap = 8
+
+# When the strip leaves by itself: "never", "filled" (while a window fills the screen), "windows" (while there is any) or "always".
+# The edge of the screen brings it back. Notifications and the volume still come out in the middle.
+hide = "filled"
+# What stays at the edge: a thin line that fades out ("fade"), one that stays ("stay"; it can burn into an OLED screen), or "off".
+line = "fade"
+# After how many seconds it fades out.
+line_seconds = 2
+# How many milliseconds the pointer has to be at the edge.
+touch = 150
+# The edge also answers over films and games in full screen. false can make games a little faster.
+over_film = true
+
+# For OLED screens. The strip moves by a pixel or two every three minutes, so that nothing burns in.
+shift = true
+# Dim it after so many minutes without a key or the pointer. 0: never.
+dim = 2
+
 # Hide Omarchy's bar while Hyprisle runs. It comes back when Hyprisle ends, also after a crash.
 replace_bar = true
 # Switch Omarchy's dock off while Hyprisle runs. It comes back as it was. Super+M still minimizes: a click on the program brings it back.
 replace_dock = true
 # Show notifications in the middle pill while Hyprisle runs, and keep them for a day. false: Omarchy shows them.
 notifications = true
+# Over films and games only sign-in codes and what is urgent show.
+film_quiet = true
 # Open the clipboard history in the middle pill. false: Omarchy opens its own window.
 clipboard = true
 # Open Omarchy's menu and the apps in the first pill. false: Omarchy opens its own window.
@@ -35,6 +84,11 @@ switcher = true
 workspaces = 5
 # The middle pill shows the title of the window in use when there is nothing else to say.
 title = true
+# And without a title: "greeting", "date" or "dot".
+rest = "greeting"
+# The song that plays, and what comes next in your calendar.
+music = true
+events = true
 fahrenheit = false
 
 # Keep windows from going under the pills, and how far the pills are from the edge of the screen.
@@ -42,7 +96,7 @@ fahrenheit = false
 reserve = true
 margin = -1
 
-# What the pill shows. Omarchy has its own display for volume and brightness; set these to false if two are too many.
+# What the pill shows. false for the volume or the brightness: Omarchy shows it in its own display.
 volume = true
 brightness = true
 wave = true

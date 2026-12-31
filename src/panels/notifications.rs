@@ -233,7 +233,7 @@ impl State {
         };
         let (key, live) = (n.key, n.live);
         let was_up = d.up.iter().any(|u| u.key == key);
-        let quiet = (self.switches.quiet || self.desk.full) && !n.through();
+        let quiet = (self.switches.quiet || self.desk.full && self.cfg.film_quiet) && !n.through();
         if quiet && n.passing() && !was_up {
             // Nobody would look for it later.
             d.faces.remove(&key);
@@ -450,10 +450,6 @@ impl State {
             }
             _ => vec![],
         }
-    }
-    /// Is there something to be seen on top of a window that covers the screen? Then it is alone there.
-    pub fn above(&self) -> bool {
-        self.desk.full && (self.open.is_some() || self.deck.front().is_some())
     }
 }
 

@@ -1,7 +1,8 @@
 //! The list of what was copied, with a closer look at what is selected.
 use crate::draw::color::Color;
 use crate::draw::paint::{Align, TextStyle};
-use crate::draw::ui::{g, Kind, List, Ui};
+use crate::draw::signs::Sign;
+use crate::draw::ui::{Kind, List, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::i18n::{plural, tr};
 use crate::logic::stash::{Picture, Sort, Stash, StashItem, StashKind};
@@ -204,12 +205,12 @@ pub fn draw(ui: &mut Ui) {
         let b = top.cut_left(TOP);
         top.cut_left(10.0);
         ui.p.fill(b, 14.0, if k.asking { c.warn.alpha(0.3) } else { c.well });
-        ui.p.icon(g::DELETE, b, 17.0, c.dim);
+        ui.icon(Sign::Delete, b, 17.0, c.dim);
         ui.spot(b, Some(14.0), if k.asking { Act::ClipsKeep } else { Act::ClipsClear });
     }
     ui.p.fill(top, 14.0, c.raised);
     let mut f = top.inset(14.0, 0.0);
-    ui.p.icon(g::SEARCH, f.cut_left(18.0), 17.0, c.dim);
+    ui.icon(Sign::Search, f.cut_left(18.0), 17.0, c.dim);
     f.cut_left(9.0);
     ui.spot(top, None, Act::Field(Field::Clips));
     ui.edit(f, Field::Clips, tr("Search what you copied"), 14.5);
@@ -224,9 +225,9 @@ pub fn draw(ui: &mut Ui) {
         return match st.wanted() {
             // Not yet read, for a blink.
             _ if !k.ready => {}
-            "" if k.sort == Sort::All => ui.empty(a, g::CLIPBOARD, tr("Nothing here yet"), tr("What you copy waits here for you")),
-            "" => ui.empty(a, g::CLIPBOARD, tr("Nothing of this kind"), ""),
-            words => ui.empty(a, g::SEARCH, tr("Nothing found"), words),
+            "" if k.sort == Sort::All => ui.empty(a, Sign::Clipboard, tr("Nothing here yet"), tr("What you copy waits here for you")),
+            "" => ui.empty(a, Sign::Clipboard, tr("Nothing of this kind"), ""),
+            words => ui.empty(a, Sign::Search, tr("Nothing found"), words),
         };
     };
     let side = a.cut_right((a.w * 0.44).round());
@@ -267,7 +268,7 @@ fn keys(ui: &mut Ui, mut r: Rect) {
 }
 fn ask(ui: &mut Ui, a: Rect) {
     let a = a.center(340.0, 150.0);
-    ui.empty(rect(a.x, a.y, a.w, 92.0), g::DELETE, tr("Delete everything you copied?"), tr("It cannot be brought back"));
+    ui.empty(rect(a.x, a.y, a.w, 92.0), Sign::Delete, tr("Delete everything you copied?"), tr("It cannot be brought back"));
     let b = rect(a.x, a.y + 108.0, a.w, 36.0).columns(2, 10.0);
     ui.button(b[0], None, tr("Keep"), Kind::Primary, Act::ClipsKeep);
     ui.button(b[1], None, tr("Delete"), Kind::Normal, Act::ClipsClear);
@@ -291,7 +292,7 @@ fn row(ui: &mut Ui, i: &StashItem, q: Rect, on: bool) {
     if on {
         ui.out.ring = Some((q, 14.0));
         // What can be done with it without going to the other side.
-        for (glyph, act) in [(g::DELETE, Act::ClipAway(i.id)), (g::COPY, Act::ClipCopy(i.id))] {
+        for (glyph, act) in [(Sign::Delete, Act::ClipAway(i.id)), (Sign::Copy, Act::ClipCopy(i.id))] {
             ui.icon_button(r.cut_right(30.0).center(28.0, 28.0), glyph, act);
         }
         r.cut_right(4.0);
@@ -349,20 +350,20 @@ fn tile(ui: &Ui, i: &StashItem, r: Rect, radius: f32) {
     let sign = match &i.kind {
         _ if i.face().is_some() => match i.face().and_then(|p| ui.st.clips.small.get(p)) {
             Some((b, _)) => return ui.p.image(b, r, radius),
-            None => g::PICTURE,
+            None => Sign::Picture,
         },
-        StashKind::Text(_) if i.link().is_some() => g::LINK,
+        StashKind::Text(_) if i.link().is_some() => Sign::Link,
         StashKind::Text(_) => match i.color() {
             Some(col) => return ui.p.fill(r, radius, col),
-            None => g::TEXT,
+            None => Sign::Text,
         },
-        StashKind::Files(f) if f.len() > 1 => g::FILES,
-        StashKind::Files(_) => g::FILE,
-        StashKind::Image(_) => g::PICTURE,
-        StashKind::Code { .. } => g::TEXT,
+        StashKind::Files(f) if f.len() > 1 => Sign::Files,
+        StashKind::Files(_) => Sign::File,
+        StashKind::Image(_) => Sign::Picture,
+        StashKind::Code { .. } => Sign::Text,
     };
     ui.p.fill(r, radius, c.track);
-    ui.p.icon(sign, r, (r.h * 0.44).min(28.0), c.dim);
+    ui.icon(sign, r, (r.h * 0.44).min(28.0), c.dim);
 }
 
 /// A closer look at what is selected, and what can be done with it.
@@ -371,7 +372,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
     ui.p.fill(a, 18.0, c.card);
     let mut a = a.inset(12.0, 12.0);
     let mut row = a.cut_bottom(36.0);
-    for (glyph, act) in [(g::DELETE, Act::ClipAway(i.id)), (if i.link().is_some() { g::GLOBE } else { g::OPEN }, Act::ClipOpen(i.id)), (g::COPY, Act::ClipCopy(i.id))] {
+    for (glyph, act) in [(Sign::Delete, Act::ClipAway(i.id)), (if i.link().is_some() { Sign::Globe } else { Sign::Open }, Act::ClipOpen(i.id)), (Sign::Copy, Act::ClipCopy(i.id))] {
         ui.icon_button(row.cut_right(36.0).center(34.0, 34.0), glyph, act);
     }
     row.cut_right(6.0);
@@ -393,7 +394,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
         // The small one is a square, so it does not stand in for the large one.
         return match st.clips.large.as_ref().filter(|l| l.0 == p) {
             Some((_, Some(b))) => framed(ui, b, a),
-            _ => ui.p.icon(g::PICTURE, a, 34.0, c.faint),
+            _ => ui.icon(Sign::Picture, a, 34.0, c.faint),
         };
     }
     match &i.kind {
@@ -431,7 +432,7 @@ fn closer(ui: &mut Ui, i: &StashItem, a: Rect) {
                     break;
                 }
                 let mut r = a.cut_top(30.0);
-                ui.p.icon(g::FILE, r.cut_left(24.0), 17.0, c.dim);
+                ui.icon(Sign::File, r.cut_left(24.0), 17.0, c.dim);
                 r.cut_left(8.0);
                 ui.text(base(f), r, 12.5, 400, c.text);
             }

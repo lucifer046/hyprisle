@@ -5,6 +5,7 @@
 | Hyprisle as a whole | [GPL-3.0-only](../../LICENSE) | 2026 Hyprisle contributors |
 | Parts that began in [Smooth](https://github.com/fursonek/smooth), see below | GPL-3.0-only | 2026 Smooth contributors |
 | `src/draw/motion.rs`, `src/draw/color.rs`, `src/draw/geom.rs` | [MIT](smooth-MIT.txt), from Smooth's `motion` and `shapes` | 2026 Smooth contributors |
+| The thin icons in `src/draw/signs.rs` | [ISC](lucide-ISC.txt), from [Lucide](https://lucide.dev) | Lucide contributors, and Cole Bemis for Feather |
 | The font of the website, `website/assets/adwaita-sans.woff2` | [OFL-1.1](../../website/assets/adwaita-sans-LICENSE.txt) | The Inter and Adwaita Fonts authors |
 | Libraries inside the program | [their own](THIRD-PARTY.txt), all of them free to use with the GPL | their authors |
 

@@ -1,6 +1,7 @@
 //! What the pills show, and what opens from them. Each file holds what one panel does and how it is drawn.
 pub mod agents;
 pub mod clipboard;
+pub mod device;
 pub mod notifications;
 pub mod quick;
 pub mod settings;

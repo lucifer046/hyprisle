@@ -32,6 +32,7 @@ pub fn press(s: &mut Scene, e: &KeyEvent, m: Modifiers, now: Instant) -> (Vec<Ef
     if s.st.open == Some(Panel::Settings) && !m.alt && !m.logo {
         let typed = s.st.drafts.get(&Field::Find).is_some_and(|t| !t.text.is_empty());
         let act = match e.keysym {
+            Keysym::Escape if s.st.choice.is_some() => Act::Settings(s.st.page),
             Keysym::Escape if typed => Act::Settings(s.st.page),
             Keysym::Up | Keysym::Page_Up if !typed => Act::Settings(s.st.page.beside(-1)),
             Keysym::Down | Keysym::Page_Down if !typed => Act::Settings(s.st.page.beside(1)),
@@ -80,7 +81,8 @@ pub fn press(s: &mut Scene, e: &KeyEvent, m: Modifiers, now: Instant) -> (Vec<Ef
             Keysym::a => s.select_all(now),
             Keysym::v => return (vec![], s.st.field.map(|_| Clip::Paste)),
             Keysym::c | Keysym::x => {
-                let text = s.selected();
+                // A password stays where it is.
+                let text = if s.st.field == Some(Field::Secret) { String::new() } else { s.selected() };
                 if text.is_empty() {
                     return (vec![], None);
                 }

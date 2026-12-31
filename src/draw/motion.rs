@@ -158,6 +158,10 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// Something that nobody needs any more goes without being noticed.
+    pub fn fade(&self) -> Option<Spring> {
+        self.spring(6.0, 1.0)
+    }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
     }

@@ -2,6 +2,7 @@
 mod app;
 mod config;
 mod draw;
+mod hide;
 mod keys;
 mod logic;
 mod panels;
@@ -26,7 +27,7 @@ Hyprisle
   hyprisle set glass 0.5   change a setting, by its name in the file
   hyprisle update          look for a new version and put it in place
   hyprisle quit
-  hyprisle bar-back        give the bar, dock, notifications, clipboard, menu and Alt+Tab back to Omarchy
+  hyprisle bar-back        give the bar, dock, notifications, clipboard, menu, volume display and Alt+Tab back to Omarchy
   hyprisle --render DIR    draw every view to a picture; `hard` puts them over a page of text, `clear` over nothing
   hyprisle --version
 
@@ -48,7 +49,7 @@ fn main() -> ExitCode {
     std::env::remove_var("HYPRISLE_OPEN");
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (cfg, wrong) = config::Config::load();
-    speak();
+    logic::i18n::choose(&cfg.language);
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         [] => {}
         ["--help" | "-h" | "help"] => {
@@ -109,9 +110,4 @@ fn done(r: Result<(), Box<dyn std::error::Error>>) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-/// In the language of the desktop.
-fn speak() {
-    let name = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty())).unwrap_or_default();
-    crate::logic::i18n::set_language(crate::logic::i18n::detect(&name));
 }

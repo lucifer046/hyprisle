@@ -2,6 +2,19 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.3
+
+- Volume and brightness no longer show twice: they are in the middle pill, and Omarchy's display at the bottom stays away. This needs no setting, and Omarchy's comes back when Hyprisle ends
+- The strip leaves while a window fills the screen, also at full width (Super + Alt + F), and the window gets the space. A thin line shows where it went and fades out. Touch the edge of the screen there to bring it back; it moves no window. Notifications, the volume and panels still come out in the middle. In the settings: never, for any window, or always
+- For OLED screens: the strip moves by a pixel or two every three minutes, gets dark after two minutes without you, and while it is away nothing of it is lit. Black glass is a choice
+- The strip follows your own Omarchy bar: the same icons in the same order, and what you add or take away there changes here at once. A widget that Hyprisle does not know keeps an icon that opens its panel. For a picture of your own, put `<name of the widget>.svg` into `~/.config/hyprisle/icons`
+- Wi-Fi, Bluetooth, sound, display and battery have an icon each, and each opens its own panel. The middle button opens the one of Omarchy, also a copy that you have changed
+- New panels: the display with its scale, refresh rate, rotation and the size of the text, and the battery with its last 24 hours, its health and where charging stops
+- Wi-Fi asks for the password itself and shows address and speed, Bluetooth finds and pairs new devices, the sound has the microphone and every program that plays, and the system panel has swap and a second graphics card
+- New icons in the strip and in all panels, in five styles to choose from: line, solid, two-tone, live and badge. They show how full the battery is, how strong the Wi-Fi and how loud the sound, in the colours of your theme. The battery can have a style of its own. In the settings under Appearance
+- The settings are larger and have more in them: pages of their own for the pills, notifications and the care of the screen, lists for the language and the typeface, and a search that leads to the page. New are the accent colour, shadows, corners, the border, the gap between the pills, what the status pill shows, compact meters, what the middle pill shows at rest, and what to call you
+- The pill also shows the brightness of screens with a cable, a volume beyond 100 %, and both over a window that covers the screen
+
 ## 0.2.2
 
 - The logo is green now, in the colours of Gruvbox

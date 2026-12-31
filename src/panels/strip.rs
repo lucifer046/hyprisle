@@ -2,9 +2,10 @@
 use crate::draw::color::{Color, Palette};
 use crate::draw::paint::Fonts;
 use crate::draw::rect;
-use crate::draw::ui::{g, Flow, Icon, Ui};
+use crate::draw::signs::{self, Cell, Sign};
+use crate::draw::ui::{Flow, Icon, Ui};
 use crate::logic::date::{clock, minutes, Date};
-use crate::logic::i18n::{percent, weekday_short};
+use crate::logic::i18n::{self, weekday_short};
 use crate::sources::devices::{Battery, Bluetooth, Net};
 use crate::state::{Act, Isle, Panel, State, Switch};
 
@@ -24,6 +25,8 @@ pub fn there(st: &State, form: Form) -> Vec<Isle> {
         Isle::Cpu | Isle::Memory => form < 3,
         Isle::Extras => form < 4 && (st.extras().next().is_some() || !st.tray.is_empty()),
         Isle::Apps => form < 5 && !st.desk.windows.is_empty(),
+        // With nothing in it there is no pill.
+        Isle::Status => !st.cfg.status.is_empty() || st.desk.keyboard.is_some() && st.cfg.shows("keyboard") || !notes(st).is_empty(),
         _ => true,
     });
     v
@@ -42,7 +45,7 @@ fn lay(f: &mut Flow, st: &State, i: Isle, form: Form) {
     match i {
         Isle::Start => start(f, st, form),
         Isle::Apps => apps(f, st),
-        Isle::Cpu => cpu(f, st, form),
+        Isle::Cpu => cpu(f, st, if st.cfg.compact { form.max(1) } else { form }),
         Isle::Memory => memory(f, st, form),
         Isle::Extras => extras(f, st),
         Isle::Status => status(f, st, form),
@@ -56,11 +59,7 @@ fn start(f: &mut Flow, st: &State, form: Form) {
     let c = st.pal;
     f.gap(4.0);
     f.add(28.0, |ui, r| {
-        // Four little squares, two of them a shade lighter.
-        for (i, (x, y)) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].into_iter().enumerate() {
-            let col = if i % 3 == 0 { c.accent } else { c.accent.mix(c.text, 0.45) };
-            ui.p.fill(rect(r.cx() + x * 4.0, r.cy() + y * 4.0, 0.0, 0.0).center(6.4, 6.4), 2.0, col);
-        }
+        ui.sign(Sign::Menu, r, 16.0, c.text);
         ui.spot(r.center(26.0, 24.0), Some(12.0), Act::OmarchyMenu("root")).alt = Some(Act::OmarchyMenu("apps"));
     });
     f.gap(3.0);
@@ -135,7 +134,7 @@ pub fn load_color(c: &Palette, v: f32) -> Color {
     }
 }
 pub fn part(v: f32) -> String {
-    percent((v * 100.0).round() as i32)
+    i18n::percent((v * 100.0).round() as i32)
 }
 /// `7.4 GB`
 pub fn bytes(n: u64) -> String {
@@ -146,11 +145,17 @@ pub fn bytes(n: u64) -> String {
         format!("{gb:.1} GB")
     }
 }
-fn gauge(f: &mut Flow, v: f32, glyph: char, c: Palette) {
+fn gauge(f: &mut Flow, st: &State, v: f32, sign: Sign) {
+    let c = st.pal;
     f.add(20.0, |ui, r| {
         ui.p.ring(r.cx(), r.cy(), 9.0, 2.0, v, load_color(&c, v), c.track);
-        ui.p.icon(glyph, r, 9.5, c.dim);
+        ui.sign(sign, r, 10.0, c.dim);
     });
+}
+/// A sign with the room it needs in the set that is used.
+fn sign(f: &mut Flow, st: &State, s: Sign, size: f32, col: Color) {
+    let set = st.cfg.signs();
+    f.add(signs::wide(set, size), |ui, r| signs::draw(ui.p, &st.pal, set, s, r, size, col));
 }
 fn whole(f: &mut Flow) {
     let r = rect(0.0, 0.0, f.x, f.h);
@@ -162,14 +167,14 @@ fn cpu(f: &mut Flow, st: &State, form: Form) {
     let (c, s) = (st.pal, &st.stats);
     if form >= 1 {
         f.gap(8.0);
-        gauge(f, s.cpu, g::CPU, c);
+        gauge(f, st, s.cpu, Sign::Cpu);
         f.gap(7.0);
         f.sized(&part(s.cpu), "88%", 12.5, 600, c.text);
         f.gap(12.0);
         return whole(f);
     }
     f.gap(13.0);
-    f.icon(15.0, g::CPU, 15.0, c.dim);
+    sign(f, st, Sign::Cpu, 16.0, c.text);
     f.gap(7.0);
     f.sized(&part(s.cpu), "88%", 12.5, 600, c.text);
     f.gap(8.0);
@@ -184,8 +189,13 @@ pub fn lately(st: &State, n: usize) -> Vec<f32> {
 }
 fn memory(f: &mut Flow, st: &State, form: Form) {
     let (c, s) = (st.pal, &st.stats);
-    f.gap(8.0);
-    gauge(f, s.memory(), g::MEMORY, c);
+    if form >= 1 || st.cfg.compact {
+        f.gap(8.0);
+        gauge(f, st, s.memory(), Sign::Memory(s.memory()));
+    } else {
+        f.gap(13.0);
+        sign(f, st, Sign::Memory(s.memory()), 16.0, c.text);
+    }
     f.gap(7.0);
     f.sized(&part(s.memory()), "88%", 12.5, 600, c.text);
     if form < 1 {
@@ -205,17 +215,21 @@ fn extras(f: &mut Flow, st: &State) {
         f.add(27.0, |ui, r| {
             match &i.icon {
                 Some(image) => ui.p.image(image, r.center(16.0, 16.0), 0.0),
-                None => ui.p.icon(g::APP, r, 15.0, c.dim),
+                None => ui.icon(Sign::App, r, 15.0, c.dim),
             }
             ui.spot(r.center(26.0, 24.0), Some(12.0), Act::Tray(i.key.clone())).alt = Some(Act::TrayMenu(i.key.clone()));
         });
     }
     for e in st.extras() {
         f.add(27.0, |ui, r| {
-            ui.p.icon(e.glyph, r, 15.5, if e.glyph == g::CAMERA { c.warn } else { c.text });
+            let agents = e.sign == Sign::Agents;
+            match &e.image {
+                Some(image) => ui.p.image(image, r.center(17.0, 17.0), 0.0),
+                None => ui.sign(e.sign, r, 16.0, if e.sign == Sign::Camera { c.warn } else { c.text }),
+            }
             let theirs = Act::OmarchyPanel(e.id.clone());
             let r = r.center(26.0, 24.0);
-            if e.glyph == g::AGENT {
+            if agents {
                 // We have one for these. The right button still opens the one of Omarchy.
                 ui.spot(r, Some(12.0), Act::Open(Panel::Agents)).alt = Some(theirs);
             } else {
@@ -229,44 +243,8 @@ fn extras(f: &mut Flow, st: &State) {
 // ---------- how things are ----------
 
 /// The sky for a code of the World Weather service, and its colour.
-pub fn sky(code: u32, night: bool, c: &Palette) -> (char, Color) {
-    let sun = c.warn;
-    match code {
-        113 if night => ('\u{F0594}', c.text),
-        113 => ('\u{F0599}', sun),
-        116 if night => ('\u{F0F31}', c.text),
-        116 => ('\u{F0595}', sun),
-        143 | 248 | 260 => ('\u{F0591}', c.dim),
-        200 | 386 | 389 | 392 | 395 => ('\u{F0593}', sun),
-        179 | 227 | 230 | 320..=338 | 350 | 368 | 371 | 374 | 377 => ('\u{F0598}', c.text),
-        305 | 308 | 356 | 359 => ('\u{F0596}', c.accent),
-        176 | 182 | 185 | 263..=317 | 353 | 362 | 365 => ('\u{F0597}', c.accent),
-        _ => ('\u{F0590}', c.text),
-    }
-}
 pub fn night(st: &State, minute: i64) -> bool {
     st.weather.as_ref().is_some_and(|w| !(w.sunrise..w.sunset).contains(&minute.rem_euclid(1440)))
-}
-pub fn net_glyph(n: &Net) -> char {
-    match &n.wifi {
-        _ if n.wired => g::WIRED,
-        Some((_, bars)) => g::WIFI[(*bars as usize).min(4)],
-        None => g::WIFI_OFF,
-    }
-}
-pub fn volume_glyph(st: &State) -> char {
-    if st.sound.muted {
-        g::MUTE
-    } else {
-        g::VOLUME[((st.sound.volume * 3.0) as usize).min(2)]
-    }
-}
-pub fn battery_glyph(b: &Battery) -> char {
-    match b {
-        b if b.charging => g::CHARGING,
-        b if b.plugged => g::PLUGGED,
-        b => g::BATTERY[(b.percent as usize + 5) / 10 % 11],
-    }
 }
 pub fn battery_color(b: &Battery, c: &Palette, rest: Color) -> Color {
     match b {
@@ -276,25 +254,61 @@ pub fn battery_color(b: &Battery, c: &Palette, rest: Color) -> Color {
         _ => rest,
     }
 }
-pub fn device_glyph(kind: &str) -> char {
-    match kind {
-        k if k.contains("head") => g::HEADPHONES,
-        k if k.contains("audio") => g::SPEAKER,
-        k if k.contains("mouse") => g::MOUSE,
-        k if k.contains("keyboard") => g::KEYBOARD,
-        k if k.contains("phone") => g::PHONE,
-        _ => g::BLUETOOTH,
+fn blue(b: &Bluetooth) -> Option<Sign> {
+    match b.on? {
+        false => Some(Sign::BluetoothOff),
+        true => Some(Sign::Bluetooth),
     }
 }
-fn blue(b: &Bluetooth) -> Option<char> {
-    match b.on? {
-        false => Some(g::BLUETOOTH_OFF),
-        true => Some(g::BLUETOOTH),
+pub fn sky(code: u32, night: bool) -> Sign {
+    match code {
+        113 if night => Sign::Moon,
+        113 => Sign::Sun,
+        116 if night => Sign::CloudMoon,
+        116 => Sign::CloudSun,
+        143 | 248 | 260 => Sign::Fog,
+        200 | 386 | 389 | 392 | 395 => Sign::Storm,
+        179 | 227 | 230 | 320..=338 | 350 | 368 | 371 | 374 | 377 => Sign::Snow,
+        305 | 308 | 356 | 359 => Sign::Pour,
+        176 | 182 | 185 | 263..=317 | 353 | 362 | 365 => Sign::Rain,
+        _ => Sign::Cloud,
+    }
+}
+pub fn net_sign(n: &Net) -> Sign {
+    match &n.wifi {
+        _ if n.wired => Sign::Wired,
+        Some((_, bars)) => Sign::Wifi((*bars as u32).min(4)),
+        None => Sign::WifiOff,
+    }
+}
+pub fn device_sign(kind: &str) -> Sign {
+    match kind {
+        k if k.contains("head") => Sign::Headphones,
+        k if k.contains("audio") => Sign::Speaker,
+        k if k.contains("mouse") => Sign::Mouse,
+        k if k.contains("keyboard") => Sign::Keyboard,
+        k if k.contains("phone") => Sign::Phone,
+        _ => Sign::Bluetooth,
+    }
+}
+pub fn sound_sign(st: &State) -> Sign {
+    if st.sound.muted {
+        Sign::Mute
+    } else {
+        Sign::Sound(st.sound.volume)
+    }
+}
+/// The sun shines in its own colour.
+pub fn sky_color(s: Sign, c: &Palette) -> Color {
+    if s == Sign::Sun {
+        c.warn
+    } else {
+        c.text
     }
 }
 
 /// What stands out for a while, each with what a click does: something listens, a switch is on, there is an update.
-fn notes(st: &State) -> Vec<(char, Color, Act)> {
+fn notes(st: &State) -> Vec<(Sign, Color, Act)> {
     let (s, c) = (&st.switches, st.pal);
     let mut v = vec![];
     let mut add = |on: bool, glyph, col, act| {
@@ -302,76 +316,126 @@ fn notes(st: &State) -> Vec<(char, Color, Act)> {
             v.push((glyph, col, act));
         }
     };
-    add(st.desk.cast, g::CAST, c.bad, Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]));
-    add(!st.sound.listening.is_empty(), g::MIC, c.warn, Act::Open(Panel::Sound));
+    add(st.desk.cast, Sign::Record, c.bad, Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]));
+    add(!st.sound.listening.is_empty(), Sign::Mic, c.warn, Act::Open(Panel::Sound));
     // Omarchy's widget for the camera appears by itself, if it is there.
-    add(s.camera && !st.extras().any(|e| e.glyph == g::CAMERA), g::CAMERA, c.warn, Act::Open(Panel::Quick));
-    add(st.deck.unseen() > 0, g::BELL, c.accent, Act::Notes);
-    add(s.update, g::UPDATE, c.accent, Act::Run(crate::panels::quick::UPDATE));
-    add(st.update.newer().is_some() && !st.update.busy() && st.cfg.updates != "off", g::GIFT, c.accent, Act::Settings(crate::panels::settings::Page::About));
-    add(s.reminders > 0, g::REMINDER, c.accent, Act::Run(&["omarchy-reminder", "show"]));
-    add(s.quiet, g::QUIET, c.dim, Act::Switch(Switch::Quiet));
-    add(s.night, g::NIGHT, c.dim, Act::Switch(Switch::Night));
-    add(s.awake, g::AWAKE, c.dim, Act::Switch(Switch::Awake));
-    add(s.sudo || s.login, g::UNLOCKED, c.warn, Act::OmarchyMenu("setup"));
+    add(s.camera && !st.extras().any(|e| e.sign == Sign::Camera), Sign::Camera, c.warn, Act::Open(Panel::Quick));
+    add(st.deck.unseen() > 0, Sign::Bell, c.accent, Act::Notes);
+    add(s.update, Sign::Update, c.accent, Act::Run(crate::panels::quick::UPDATE));
+    add(st.update.newer().is_some() && !st.update.busy() && st.cfg.updates != "off", Sign::Gift, c.accent, Act::Settings(crate::panels::settings::Page::About));
+    add(s.reminders > 0, Sign::Alarm, c.accent, Act::Run(&["omarchy-reminder", "show"]));
+    add(s.quiet, Sign::Quiet, c.dim, Act::Switch(Switch::Quiet));
+    add(s.night, Sign::Moon, c.dim, Act::Switch(Switch::Night));
+    add(s.awake, Sign::Awake, c.dim, Act::Switch(Switch::Awake));
+    add(s.sudo || s.login, Sign::Unlocked, c.warn, Act::OmarchyMenu("setup"));
     v
 }
 
+/// One of the icons of what belongs to the computer.
+fn device(f: &mut Flow, st: &State, what: &str, form: Form) {
+    let c = st.pal;
+    let theirs = |kind: &str| Some(Act::OmarchyPanel(kind.into()));
+    let quick = Some(Act::Open(Panel::Quick));
+    match what {
+        "microphone" => {
+            let col = if st.sound.deaf { c.faint } else { c.text };
+            f.part(Act::Deaf, Some(Act::Open(Panel::Sound)), theirs("microphone"), |f| sign(f, st, Sign::Mic, 15.5, col));
+        }
+        "network" => {
+            let col = if st.net.online() { c.text } else { c.faint };
+            f.part(Act::Open(Panel::Wifi), quick, theirs("network"), |f| sign(f, st, net_sign(&st.net), 16.0, col));
+        }
+        "bluetooth" => {
+            let Some(b) = blue(&st.bluetooth) else { return };
+            let used = st.bluetooth.devices.iter().find(|d| d.connected);
+            f.part(Act::Open(Panel::Bluetooth), Some(Act::Bluetooth(b != Sign::Bluetooth)), theirs("bluetooth"), |f| {
+                // Headphones that say how full they are get a ring instead of the sign.
+                match used.and_then(|d| Some((d, d.battery?))) {
+                    Some((d, v)) => f.add(20.0, |ui, r| {
+                        let v = v as f32 / 100.0;
+                        ui.p.ring(r.cx(), r.cy(), 8.8, 1.9, v, if v <= 0.2 { c.warn } else { c.accent }, c.track);
+                        ui.sign(device_sign(&d.kind), r, 10.0, c.text);
+                    }),
+                    None => sign(f, st, b, 15.5, if used.is_some() { c.text } else { c.faint }),
+                }
+            });
+        }
+        "sound" => {
+            let col = if st.sound.muted { c.faint } else { c.text };
+            f.part(Act::Open(Panel::Sound), Some(Act::Mute), theirs("audio"), |f| sign(f, st, sound_sign(st), 16.5, col));
+        }
+        "display" if form < 3 => {
+            f.part(Act::Open(Panel::Display), quick, theirs("monitor"), |f| sign(f, st, Sign::Screen, 15.5, c.text));
+            f.turns(Act::Brighter(5), Act::Brighter(-5));
+        }
+        "battery" => {
+            let Some(b) = &st.power.battery else { return };
+            let percent = st.cfg.shows("percent");
+            let turned = st.cfg.status_with("percent", !percent);
+            f.part(Act::Open(Panel::Battery), Some(Act::Set("status", turned)), theirs("power"), |f| {
+                let set = st.cfg.battery_signs();
+                let cell = Cell { full: b.percent as f32 / 100.0, plugged: b.charging || b.plugged, number: percent };
+                f.add(signs::battery_wide(set, 17.0), |ui, r| signs::battery(ui.p, &c, set, cell, r, 17.0, battery_color(b, &c, c.text)));
+                if percent && !signs::numbered(set) {
+                    f.gap(4.0);
+                    f.sized(&i18n::percent(b.percent), "88%", 12.0, 400, c.dim);
+                }
+            });
+        }
+        _ => {}
+    }
+}
 fn status(f: &mut Flow, st: &State, form: Form) {
     let c = st.pal;
     f.gap(6.0);
-    if let Some(w) = &st.weather {
-        let (glyph, col) = sky(w.code, night(st, minutes(st.now)), &c);
+    let shows = |what: &str| st.shows(what);
+    if let Some(w) = st.weather.as_ref().filter(|_| shows("weather")) {
+        let above = sky(w.code, night(st, minutes(st.now)));
         f.chunk(Act::Open(Panel::Weather), None, |f| {
-            f.icon(17.0, glyph, 16.0, col);
+            sign(f, st, above, 17.0, sky_color(above, &c));
             f.gap(6.0);
             f.text(&format!("{}°", w.temp), 12.5, 600, c.text);
         });
     }
-    if let Some(k) = &st.desk.keyboard {
+    if let Some(k) = st.desk.keyboard.as_ref().filter(|_| shows("keyboard")) {
         f.chunk(Act::Language, None, |f| f.text(k, 12.0, 600, c.dim));
     }
-    for (glyph, col, act) in notes(st) {
-        f.add(24.0, |ui, r| {
-            ui.p.icon(glyph, r, 14.5, col);
+    for (s, col, act) in notes(st) {
+        f.add(25.0, |ui, r| {
+            ui.sign(s, r, 15.5, col);
             ui.spot(r.center(24.0, 24.0), Some(12.0), act);
         });
     }
-    f.chunk(Act::Open(Panel::Quick), Some(Act::Mute), |f| {
-        f.icon(16.0, net_glyph(&st.net), 15.0, if st.net.online() { c.text } else { c.faint });
-        if let Some(b) = blue(&st.bluetooth) {
-            f.gap(8.0);
-            let used = st.bluetooth.devices.iter().find(|d| d.connected);
-            // Headphones that say how full they are get a ring instead of the sign.
-            match used.and_then(|d| Some((d, d.battery?))) {
-                Some((d, v)) => f.add(20.0, |ui, r| {
-                    let v = v as f32 / 100.0;
-                    ui.p.ring(r.cx(), r.cy(), 8.8, 1.9, v, if v <= 0.2 { c.warn } else { c.accent }, c.track);
-                    ui.p.icon(device_glyph(&d.kind), r, 9.5, c.text);
-                }),
-                None => f.icon(14.0, b, 15.0, if used.is_some() { c.text } else { c.faint }),
+    // Each opens its own panel, and the middle button the one of Omarchy, which may be a copy that somebody has changed.
+    let mut all = ["microphone", "network", "bluetooth", "sound", "display", "battery"].map(|w| (w, st.place(w)));
+    all.sort_by_key(|w| w.1);
+    f.gap(3.0);
+    for (what, _) in all.into_iter().filter(|w| shows(w.0)) {
+        device(f, st, what, form);
+    }
+    if shows("quick") && form < 3 {
+        f.part(Act::Open(Panel::Quick), None, None, |f| sign(f, st, Sign::Tune, 15.5, c.text));
+    }
+    f.gap(3.0);
+    if let Some(ui) = &mut f.ui {
+        ui.out.wheel = Some((Act::Louder(5), Act::Louder(-5)));
+    }
+    let (date, time) = (shows("date") && (form < 2 || !shows("clock")), shows("clock"));
+    if date || time {
+        // Without the signs beside it this is the way to the quick settings.
+        f.chunk(Act::Toggle, Some(Act::Open(Panel::Quick)), |f| {
+            if date {
+                let d = Date::of(st.now);
+                f.text(&format!("{} {}", weekday_short(d.weekday()), d.d), 12.0, 400, c.dim);
             }
-        }
-        f.gap(8.0);
-        f.icon(17.0, volume_glyph(st), 15.5, if st.sound.muted { c.faint } else { c.text });
-        if let Some(b) = &st.power.battery {
-            f.gap(9.0);
-            f.icon(15.0, battery_glyph(b), 15.0, battery_color(b, &c, c.text));
-            f.gap(4.0);
-            f.sized(&percent(b.percent), "88%", 12.0, 400, c.dim);
-        }
-        if let Some(ui) = &mut f.ui {
-            ui.out.wheel = Some((Act::Louder(5), Act::Louder(-5)));
-        }
-    });
-    f.chunk(Act::Toggle, None, |f| {
-        if form < 2 {
-            let d = Date::of(st.now);
-            f.text(&format!("{} {}", weekday_short(d.weekday()), d.d), 12.0, 400, c.dim);
-            f.gap(8.0);
-        }
-        f.text(&clock(minutes(st.now), st.cfg.h24), 12.8, 600, c.text);
-    });
+            if date && time {
+                f.gap(8.0);
+            }
+            if time {
+                f.text(&clock(minutes(st.now), st.cfg.h24), 12.8, 600, c.text);
+            }
+        });
+    }
     f.gap(7.0);
 }
 
@@ -389,11 +453,6 @@ mod tests {
         let all: Vec<f32> = (0..=LEAST).map(wide).collect();
         assert!(all.windows(2).all(|w| w[1] < w[0]), "{all:?}");
         assert!(there(&st, LEAST).contains(&Isle::Status) && there(&st, LEAST).contains(&Isle::Pill), "the clock never goes");
-    }
-    #[test]
-    fn a_battery_that_is_full_has_a_sign() {
-        let b = |percent| Battery { percent, plugged: false, charging: false, minutes: None };
-        assert_eq!((battery_glyph(&b(100)), battery_glyph(&b(0)), battery_glyph(&b(54))), (g::BATTERY[10], g::BATTERY[0], g::BATTERY[5]));
     }
     #[test]
     fn nothing_known_is_no_reason_to_fail() {

@@ -1,5 +1,6 @@
 //! The settings, and where things are kept.
 use crate::draw::motion::{Motion, Speed, Style};
+use crate::draw::signs::Set;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -7,6 +8,10 @@ use std::path::PathBuf;
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// The code of a language, such as "de"; that of the desktop if empty.
+    pub language: String,
+    /// What the greeting calls somebody.
+    pub name: String,
     /// "springy" or "calm".
     pub style: String,
     /// "relaxed", "normal" or "snappy".
@@ -15,6 +20,21 @@ pub struct Config {
     pub animations: bool,
     /// How much body the glass has, from 0.3 to 0.95.
     pub glass: f32,
+    /// Black instead of coloured glass, in a dark theme: on an OLED screen those pixels are off.
+    pub black: bool,
+    /// How dark the shadows are and how round the corners, in percent.
+    pub shadows: i32,
+    pub corners: i32,
+    /// The thin line around the glass: "off", "normal" or "clear".
+    pub border: String,
+    /// `#rrggbb`; that of the theme if empty.
+    pub accent: String,
+    /// How the signs in the strip are drawn: "line", "solid", "two-tone", "live" or "badge"; and the battery, if that is to be different.
+    pub icons: String,
+    pub battery_icon: String,
+    /// The icons of programs grow under the pointer, and hop when one is opened.
+    pub magnify: bool,
+    pub hop: bool,
     /// A font family; the best one that is installed if empty.
     pub font: String,
     /// A clock with 24 hours.
@@ -23,12 +43,36 @@ pub struct Config {
     pub week_starts: String,
     /// The pills, from left to right: "start", "apps", "cpu", "memory", "pill", "extras" and "status".
     pub order: Vec<String>,
+    /// What the pill at the right shows, unless it is not in this list.
+    pub status: Vec<String>,
+    /// Only what is on the bar of Omarchy too, and in its order.
+    pub same_bar: bool,
+    /// Only a ring and a number for the processor and the memory.
+    pub compact: bool,
+    /// Units between two pills.
+    pub gap: i32,
+    /// When the strip leaves by itself: "never", "filled" (a window fills the screen), "windows" (there is one) or "always".
+    pub hide: String,
+    /// What stays at the edge meanwhile: a line that fades out ("fade"), one that stays ("stay"), or nothing ("off").
+    pub line: String,
+    /// How long that line is there before it fades out, in seconds.
+    pub line_seconds: i32,
+    /// How long the pointer has to be at the edge until the strip comes back, in milliseconds.
+    pub touch: i32,
+    /// The edge also calls the strip over a film or a game.
+    pub over_film: bool,
+    /// The strip moves by a pixel or two every few minutes, so that nothing burns into an OLED screen.
+    pub shift: bool,
+    /// Dim it after so many minutes without a key or the pointer; 0: never.
+    pub dim: i32,
     /// Hide the bar of Omarchy while Hyprisle runs. It comes back when Hyprisle ends, however it ends.
     pub replace_bar: bool,
     /// Switch the dock of Omarchy off while Hyprisle runs. It comes back in the same way.
     pub replace_dock: bool,
     /// Show the notifications, instead of Omarchy.
     pub notifications: bool,
+    /// Keep those that can wait to itself while a film or a game covers the screen.
+    pub film_quiet: bool,
     /// Open what was copied here, instead of the window of Omarchy.
     pub clipboard: bool,
     /// Open the menu of Omarchy here, instead of its own window.
@@ -39,6 +83,11 @@ pub struct Config {
     pub workspaces: i64,
     /// Show the title of the window in use when there is nothing else to say.
     pub title: bool,
+    /// And without a title: "greeting", "date" or "dot".
+    pub rest: String,
+    /// The song that plays, and what comes next in the calendar.
+    pub music: bool,
+    pub events: bool,
     pub fahrenheit: bool,
     /// Keep windows from going under the pills.
     pub reserve: bool,
@@ -61,22 +110,48 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Config {
         Config {
+            language: String::new(),
+            name: String::new(),
             style: "springy".into(),
             speed: "normal".into(),
             animations: true,
             glass: 0.72,
+            black: false,
+            shadows: 100,
+            corners: 100,
+            border: "normal".into(),
+            accent: String::new(),
+            icons: "live".into(),
+            battery_icon: String::new(),
+            magnify: true,
+            hop: true,
             font: String::new(),
             h24: true,
             week_starts: "monday".into(),
             order: ["start", "apps", "cpu", "memory", "pill", "extras", "status"].map(String::from).into(),
+            status: STATUS.map(String::from).into(),
+            same_bar: true,
+            compact: false,
+            gap: 8,
+            hide: "filled".into(),
+            line: "fade".into(),
+            line_seconds: 2,
+            touch: 150,
+            over_film: true,
+            shift: true,
+            dim: 2,
             replace_bar: true,
             replace_dock: true,
             notifications: true,
+            film_quiet: true,
             clipboard: true,
             menu: true,
             switcher: true,
             workspaces: 5,
             title: true,
+            rest: "greeting".into(),
+            music: true,
+            events: true,
             fahrenheit: false,
             reserve: true,
             margin: -1,
@@ -113,6 +188,37 @@ impl Config {
         let (Ok(a), Ok(b)) = (toml::Table::try_from(self), toml::Table::try_from(to)) else { return vec![] };
         KEYS.iter().filter(|k| a.get(**k) != b.get(**k)).filter_map(|k| Some((*k, b.get(*k)?.clone()))).collect()
     }
+    /// The list with this in it, or without. They are in the order of `STATUS`, whatever is in the file.
+    pub fn status_with(&self, what: &str, on: bool) -> toml::Value {
+        STATUS.iter().filter(|s| if **s == what { on } else { self.shows(s) }).map(|s| toml::Value::from(*s)).collect::<Vec<_>>().into()
+    }
+    pub fn shows(&self, what: &str) -> bool {
+        self.status.iter().any(|s| s == what)
+    }
+    /// How the signs are drawn, and the battery.
+    pub fn signs(&self) -> Set {
+        Set::of(&self.icons)
+    }
+    pub fn battery_signs(&self) -> Set {
+        Set::of(if self.battery_icon.is_empty() { &self.icons } else { &self.battery_icon })
+    }
+    /// How far a slider for this setting is, from 0 to 1.
+    pub fn amount(&self, key: &str) -> f32 {
+        let Some((_, from, to, _)) = AMOUNTS.iter().find(|a| a.0 == key) else { return 0.0 };
+        let now = toml::Table::try_from(self).ok().and_then(|t| t.get(key).and_then(|v| v.as_float().or(v.as_integer().map(|n| n as f64))));
+        ((now.unwrap_or(0.0) as f32 - from) / (to - from)).clamp(0.0, 1.0)
+    }
+    /// And what the setting is there, in full steps.
+    pub fn at(key: &str, v: f32) -> toml::Value {
+        let Some((_, from, to, step)) = AMOUNTS.iter().find(|a| a.0 == key) else { return 0.into() };
+        let n = ((from + v * (to - from)) / step).round();
+        // Hundredths stay hundredths in the file.
+        if *step < 1.0 {
+            ((n as f64) / (1.0 / *step as f64).round()).into()
+        } else {
+            ((n * step) as i64).into()
+        }
+    }
     pub fn motion(&self) -> Motion {
         Motion {
             style: if self.style == "calm" { Style::Calm } else { Style::Springy },
@@ -126,24 +232,54 @@ impl Config {
     }
 }
 
+/// What there is for the pill at the right, in its order.
+pub const STATUS: [&str; 12] = ["weather", "keyboard", "microphone", "network", "bluetooth", "sound", "display", "battery", "percent", "quick", "date", "clock"];
+/// Settings that are a number between two ends, and in which steps a slider sets them.
+pub const AMOUNTS: [(&str, f32, f32, f32); 5] = [("glass", 0.3, 0.95, 0.01), ("shadows", 0.0, 100.0, 5.0), ("corners", 0.0, 100.0, 5.0), ("gap", 2.0, 20.0, 1.0), ("line_seconds", 1.0, 10.0, 1.0)];
 /// All settings by their names.
-pub const KEYS: [&str; 26] = [
+pub const KEYS: [&str; 52] = [
+    "language",
+    "name",
     "style",
     "speed",
     "animations",
     "glass",
+    "black",
+    "shadows",
+    "corners",
+    "border",
+    "accent",
+    "icons",
+    "battery_icon",
+    "magnify",
+    "hop",
     "font",
     "h24",
     "week_starts",
     "order",
+    "status",
+    "same_bar",
+    "compact",
+    "gap",
+    "hide",
+    "line",
+    "line_seconds",
+    "touch",
+    "over_film",
+    "shift",
+    "dim",
     "replace_bar",
     "replace_dock",
     "notifications",
+    "film_quiet",
     "clipboard",
     "menu",
     "switcher",
     "workspaces",
     "title",
+    "rest",
+    "music",
+    "events",
     "fahrenheit",
     "reserve",
     "margin",

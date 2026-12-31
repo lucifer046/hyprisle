@@ -61,9 +61,23 @@ pub enum Ask {
     /// Which networks there are.
     Networks,
     Join(Network),
+    /// One that needs a password.
+    Enter(String, Secret),
+    /// Look for devices that are not paired yet, and pair one.
+    Scan,
+    Pair(String),
     Bluetooth(bool),
     Device(String, bool),
     Mode(String),
+}
+
+/// A password. It is never written anywhere, not even by mistake.
+#[derive(Clone, PartialEq)]
+pub struct Secret(pub String);
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("(a password)")
+    }
 }
 
 type All = HashMap<String, OwnedVariant>;
@@ -213,7 +227,8 @@ fn carry_out(c: &Connection, a: Ask, post: &Post) {
     let device = |path: &str, what: &str| block_on(c.call_method(Some("org.bluez"), path, Some("org.bluez.Device1"), what, &())).map(drop);
     let what = match &a {
         Ask::Join(n) => Some(n.name.clone()),
-        Ask::Device(path, _) => Some(path.clone()),
+        Ask::Device(path, _) | Ask::Pair(path) | Ask::Enter(path, _) => Some(path.clone()),
+        Ask::Scan => Some(SCAN.into()),
         _ => None,
     };
     let failed = match a {
@@ -226,6 +241,20 @@ fn carry_out(c: &Connection, a: Ask, post: &Post) {
         }
         Ask::Join(n) if n.known => run::ask(&["nmcli", "connection", "up", "id", &n.name]).is_none(),
         Ask::Join(n) => run::ask(&["nmcli", "device", "wifi", "connect", &n.name]).is_none(),
+        // Not as a word of the command, where every program could read it.
+        Ask::Enter(name, secret) => run::tell(&["omarchy-network-wifi", "connect", "--password-stdin", "--", &name], &secret.0).is_none(),
+        Ask::Scan => {
+            let found = run::ask(&["omarchy-bluetooth", "scan", "--timeout", "8", "--json"]);
+            let _ = post.send(Msg::Near(near(found.as_deref().unwrap_or(""))));
+            found.is_none()
+        }
+        Ask::Pair(address) => {
+            let failed = run::ask(&["omarchy-bluetooth", "pair", &address, "--json"]).is_none();
+            if !failed {
+                let _ = post.send(Msg::Near(vec![]));
+            }
+            failed
+        }
         Ask::Bluetooth(on) => {
             let (tool, on) = ("omarchy-bluetooth-power", if on { "on" } else { "off" });
             let args = if run::exists(tool) { words(&[tool, on]) } else { words(&["bluetoothctl", "power", on]) };
@@ -245,6 +274,14 @@ fn carry_out(c: &Connection, a: Ask, post: &Post) {
         }
     };
     let _ = post.send(Msg::Asked(what, failed));
+}
+/// What is busy while devices are looked for.
+pub const SCAN: &str = "scan";
+fn near(t: &str) -> Vec<Device> {
+    let v: serde_json::Value = serde_json::from_str(t).unwrap_or_default();
+    let text = |d: &serde_json::Value, k: &str| d[k].as_str().unwrap_or("").to_string();
+    let new = v.as_array().into_iter().flatten().filter(|d| d["paired"] != true && !text(d, "label").is_empty() && !text(d, "address").is_empty());
+    new.map(|d| Device { path: text(d, "address"), name: text(d, "label"), kind: text(d, "icon"), connected: false, battery: None }).collect()
 }
 /// What `nmcli -t` says: fields with colons between them, and `\:` for a real one.
 fn networks(all: &str, known: &str) -> Vec<Network> {
@@ -274,6 +311,13 @@ fn networks(all: &str, known: &str) -> Vec<Network> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn what_can_be_paired_and_a_password_that_nobody_sees() {
+        let t = r#"[{"address": "AA:BB", "label": "Mouse", "icon": "input-mouse", "paired": false}, {"address": "CC:DD", "label": "Old", "paired": true}, {"label": "?"}]"#;
+        let n = near(t);
+        assert!(n.len() == 1 && n[0].name == "Mouse" && n[0].path == "AA:BB" && near("").is_empty());
+        assert!(!format!("{:?}", Ask::Enter("Home".into(), Secret("hunter22".into()))).contains("hunter22"));
+    }
     #[test]
     fn networks_as_nmcli_lists_them() {
         let all = " :80:WPA2:Cafe\\: upstairs\n*:60:WPA2:Home\n :90:WPA2:Home\n :30::Free\n :99:WPA2:\nbroken";

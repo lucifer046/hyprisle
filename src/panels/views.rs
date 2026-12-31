@@ -1,6 +1,7 @@
 //! The pill and the home panel.
 use crate::draw::paint::Fonts;
-use crate::draw::ui::{g, Flow, Kind, List, Ui};
+use crate::draw::signs::Sign;
+use crate::draw::ui::{Flow, Kind, List, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::date::{clock, countdown, minutes, Date};
 use crate::logic::i18n::{capital, long_date, month_year, tr, weekday_alone, weekday_short};
@@ -99,12 +100,22 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
                 f.add(TITLE, |ui, r| ui.text(&w.title, r, 12.5, 600, c.text));
                 f.gap(14.0);
             }
+            None if st.cfg.rest == "dot" => {
+                f.gap(18.0);
+                f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
+                f.gap(18.0);
+            }
+            None if st.cfg.rest == "date" => {
+                f.gap(18.0);
+                f.text(&capital(&long_date(st.today())), 12.8, 600, c.text);
+                f.gap(18.0);
+            }
             None => {
                 let day = st.today();
                 f.gap(18.0);
                 f.add(8.0, |ui, r| ui.p.circle(r.cx(), r.cy(), 3.5, c.accent));
                 f.gap(9.0);
-                f.text(greeting(st), 12.8, 600, c.text);
+                f.text(&greeting(st), 12.8, 600, c.text);
                 f.gap(9.0);
                 f.text(&format!("{} {}", weekday_alone(day.weekday()), day.d), 12.0, 400, c.dim);
                 f.gap(18.0);
@@ -136,7 +147,7 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             if st.over {
                 // Under the pointer the keys take the place of the bars.
                 f.gap(-6.0);
-                let keys = [(t.can_prev, g::PREV, Cmd::Prev), (true, if t.playing { g::PAUSE } else { g::PLAY }, Cmd::Toggle), (t.can_next, g::NEXT, Cmd::Next)];
+                let keys = [(t.can_prev, Sign::Prev, Cmd::Prev), (true, if t.playing { Sign::Pause } else { Sign::Play }, Cmd::Toggle), (t.can_next, Sign::Next, Cmd::Next)];
                 for (_, glyph, cmd) in keys.into_iter().filter(|k| k.0) {
                     f.add(27.0, |ui, r| ui.icon_button(r.center(24.0, 24.0), glyph, Act::Media(cmd)));
                 }
@@ -152,7 +163,7 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             f.gap(6.0);
             f.add(20.0, |ui, r| {
                 ui.p.ring(r.cx(), r.cy(), 9.0, 2.2, full, c.accent, c.track);
-                ui.p.icon(if t.focus { g::FOCUS } else { g::TIMER }, r, 9.5, c.dim);
+                ui.icon(if t.focus { Sign::Focus } else { Sign::Timer }, r, 9.5, c.dim);
             });
             f.gap(8.0);
             let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
@@ -160,7 +171,7 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             f.gap(8.0);
             f.text(if t.paused.is_some() { tr("Paused") } else { kind(t) }, 12.0, 400, c.dim);
             f.gap(7.0);
-            f.add(24.0, |ui, r| ui.icon_button(r.center(24.0, 24.0), if t.paused.is_some() { g::PLAY } else { g::PAUSE }, Act::TimerPause));
+            f.add(24.0, |ui, r| ui.icon_button(r.center(24.0, 24.0), if t.paused.is_some() { Sign::Play } else { Sign::Pause }, Act::TimerPause));
             f.gap(5.0);
         }
         // It has a view of its own.
@@ -168,7 +179,7 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
         Pill::Toast => {
             let Some(t) = &st.toast else { return };
             f.gap(16.0);
-            f.add(32.0, |ui, r| ui.p.icon(g::BELL, r, 22.0, c.accent));
+            f.add(32.0, |ui, r| ui.sign(Sign::Bell, r, 23.0, c.accent));
             f.gap(13.0);
             let w = f.wide(&t.title, 13.5, 600).max(f.wide(&t.body, 12.5, 400)).clamp(130.0, 230.0);
             f.add(w, |ui, r| {
@@ -180,13 +191,13 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             let w = f.wide(&more, 13.0, 600) + 24.0;
             f.add(w, |ui, r| ui.button(r.center(w, 28.0), None, &more, Kind::Normal, Act::Snooze));
             f.gap(6.0);
-            f.add(30.0, |ui, r| ui.icon_button(r.center(28.0, 28.0), g::CLOSE, Act::ToastClose));
+            f.add(30.0, |ui, r| ui.icon_button(r.center(28.0, 28.0), Sign::Close, Act::ToastClose));
             f.gap(12.0);
         }
         Pill::Next(start, title) => {
             let min = (start - st.now + 59).div_euclid(60);
             f.gap(16.0);
-            f.add(17.0, |ui, r| ui.p.icon(g::CALENDAR, r, 15.0, c.accent));
+            f.add(17.0, |ui, r| ui.sign(Sign::Calendar, r, 16.0, c.accent));
             f.gap(10.0);
             let w = f.wide(title, 12.5, 600).min(210.0);
             f.add(w, |ui, r| ui.text(title, r, 12.5, 600, c.text));
@@ -195,13 +206,13 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             f.gap(18.0);
         }
         Pill::Level(l) => {
-            let (glyph, v) = match *l {
-                Level::Volume { muted: true, .. } => (g::MUTE, 0.0),
-                Level::Volume { value, .. } => (g::VOLUME[((value * 3.0) as usize).min(2)], value),
-                Level::Light(v) => (g::SUN, v),
+            let (sign, v) = match *l {
+                Level::Volume { muted: true, .. } => (Sign::Mute, 0.0),
+                Level::Volume { value, .. } => (Sign::Sound(value), value),
+                Level::Light(v) => (Sign::Sun, v),
             };
             f.gap(16.0);
-            f.add(17.0, |ui, r| ui.p.icon(glyph, r, 15.5, c.text));
+            f.add(17.0, |ui, r| ui.sign(sign, r, 16.5, c.text));
             f.gap(12.0);
             let number = f.wide("100%", 12.5, 600);
             let room = wide - f.x - 28.0 - number;
@@ -263,14 +274,14 @@ fn face(ui: &Ui, n: &Note, r: Rect) {
                 ui.p.image(i, rect(r.right() - side * 0.72, r.bottom() - side * 0.72, side, side), 0.0);
             }
         }
-        (None, _, Some(sign)) => {
+        (None, _, Some(glyph)) => {
             ui.p.fill(r, r.h * 0.32, col.alpha(0.18));
-            ui.p.icon(sign, r, r.h * 0.52, col);
+            ui.icon(Sign::of(glyph), r, r.h * 0.56, col);
         }
         (None, Some(i), None) => ui.p.image(i, r, 0.0),
         (None, None, None) => {
             ui.p.fill(r, r.h * 0.32, col.alpha(0.18));
-            ui.p.icon(g::BELL, r, r.h * 0.52, col);
+            ui.icon(Sign::Bell, r, r.h * 0.56, col);
         }
     }
 }
@@ -281,7 +292,7 @@ fn draw_note(ui: &mut Ui, n: &Note) {
     (s.alt, s.middle) = (away.clone(), away);
     face(ui, n, rect(15.0, 13.0, 38.0, 38.0));
     let mut top = rect(WORDS, 9.0, a.w - WORDS - 9.0, 24.0);
-    ui.icon_button(top.cut_right(26.0).center(26.0, 26.0), g::CLOSE, Act::NoteAway(n.key));
+    ui.icon_button(top.cut_right(26.0).center(26.0, 26.0), Sign::Close, Act::NoteAway(n.key));
     let behind = st.deck.shown().saturating_sub(1);
     if behind > 0 {
         let says = format!("+{behind}");
@@ -314,12 +325,17 @@ fn keys(ui: &mut Ui, n: &Note, mut r: Rect) {
     }
 }
 
-fn greeting(st: &State) -> &'static str {
-    match minutes(st.now) / 60 {
+fn greeting(st: &State) -> String {
+    let says = match minutes(st.now) / 60 {
         5..=11 => tr("Good morning"),
         12..=17 => tr("Good afternoon"),
         18..=22 => tr("Good evening"),
         _ => tr("Good night"),
+    };
+    if st.cfg.name.is_empty() {
+        says.into()
+    } else {
+        format!("{says}, {}", st.cfg.name)
     }
 }
 fn kind(t: &Timer) -> &'static str {
@@ -334,7 +350,7 @@ fn cover(ui: &Ui, r: Rect, radius: f32) {
         Some(k) => ui.p.image(&k.image, r, radius),
         None => {
             ui.p.fill(r, radius, ui.c.track);
-            ui.p.icon(g::MUSIC, r, r.h * 0.5, ui.c.dim);
+            ui.icon(Sign::Music, r, r.h * 0.5, ui.c.dim);
         }
     }
 }
@@ -375,7 +391,7 @@ pub fn draw_home(ui: &mut Ui) {
     let time = clock(minutes(st.now), st.cfg.h24);
     let w = ui.p.measure(&time, 30.0, 600) + 6.0;
     ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
-    ui.text(greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
+    ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
     if player(st) {
         media(ui, a.cut_top(MEDIA));
@@ -392,12 +408,12 @@ pub fn draw_home(ui: &mut Ui) {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"));
             list.cut_bottom(6.0);
             match st.todos.len() {
-                0 => ui.empty(list, g::TODO, tr("All done"), tr("Write down what you must not forget")),
+                0 => ui.empty(list, Sign::Todo, tr("All done"), tr("Write down what you must not forget")),
                 n => ui.out.lists.push((List::Todos, list, n as f32 * TODO)),
             }
         }
         Tab::Notes => match rows(st).last() {
-            None => ui.empty(list, g::BELL, tr("No notifications"), if st.switches.quiet { tr("Quiet") } else { "" }),
+            None => ui.empty(list, Sign::Bell, tr("No notifications"), if st.switches.quiet { tr("Quiet") } else { "" }),
             Some((_, r)) => ui.out.lists.push((List::Notes, list, r.bottom())),
         },
     }
@@ -429,7 +445,7 @@ fn tabs(ui: &mut Ui, r: Rect) {
         ui.text(name, rect(b.x + 14.0, b.y, w - 14.0, b.h), 13.0, 600, if on { c.text } else { c.dim });
     }
     if st.tab == Tab::Notes && !st.deck.all.is_empty() {
-        ui.icon_button(r.cut_right(32.0).center(30.0, 30.0), g::CLEAR, Act::NotesClear);
+        ui.icon_button(r.cut_right(32.0).center(30.0, 30.0), Sign::Clear, Act::NotesClear);
     }
 }
 
@@ -464,13 +480,13 @@ fn media(ui: &mut Ui, r: Rect) {
     let m = keys.center(128.0, 32.0);
     let [p, k, n] = [0.0, 48.0, 96.0].map(|x| rect(m.x + x, m.y, 32.0, 32.0));
     if t.can_prev {
-        ui.icon_button(p, g::PREV, Act::Media(Cmd::Prev));
+        ui.icon_button(p, Sign::Prev, Act::Media(Cmd::Prev));
     }
     ui.p.circle(k.cx(), k.cy(), 16.0, c.text);
-    ui.p.icon(if t.playing { g::PAUSE } else { g::PLAY }, k, 18.0, c.tint.0.alpha(1.0));
+    ui.icon(if t.playing { Sign::Pause } else { Sign::Play }, k, 18.0, c.tint.0.alpha(1.0));
     ui.spot(k, Some(16.0), Act::Media(Cmd::Toggle));
     if t.can_next {
-        ui.icon_button(n, g::NEXT, Act::Media(Cmd::Next));
+        ui.icon_button(n, Sign::Next, Act::Media(Cmd::Next));
     }
 }
 
@@ -485,19 +501,19 @@ fn timer(ui: &mut Ui, r: Rect) {
         a.cut_left(10.0);
         let w = ui.p.measure(&time, 20.0, 600) + 14.0;
         ui.text(&time, a.cut_left(w.max(86.0)), 20.0, 600, c.text);
-        ui.icon_button(a.cut_right(34.0), g::CLOSE, Act::TimerStop);
+        ui.icon_button(a.cut_right(34.0), Sign::Close, Act::TimerStop);
         a.cut_right(4.0);
-        ui.icon_button(a.cut_right(34.0), if t.paused.is_some() { g::PLAY } else { g::PAUSE }, Act::TimerPause);
+        ui.icon_button(a.cut_right(34.0), if t.paused.is_some() { Sign::Play } else { Sign::Pause }, Act::TimerPause);
         ui.text(kind(t), a, 12.5, 400, c.dim);
         return;
     }
     let label = format!("{} {}", tr("Focus"), st.cfg.focus_minutes);
     let w = (ui.p.measure(&label, 13.0, 600) + 40.0).max(112.0);
-    ui.button(a.cut_right(w), Some(g::FOCUS), &label, Kind::Primary, Act::Focus);
+    ui.button(a.cut_right(w), Some(Sign::Focus), &label, Kind::Primary, Act::Focus);
     a.cut_right(8.0);
     // A time that was typed can be started without Enter too, and has more room.
     if st.drafts.get(&Field::Timer).is_some_and(|t| quickadd::duration(&t.text).is_some()) {
-        ui.icon_button(a.cut_right(34.0), g::PLAY, Act::Submit(Field::Timer));
+        ui.icon_button(a.cut_right(34.0), Sign::Play, Act::Submit(Field::Timer));
     } else {
         for n in st.cfg.timers.iter().rev().take(2) {
             let label = format!("{n} {}", tr("min"));
@@ -507,7 +523,7 @@ fn timer(ui: &mut Ui, r: Rect) {
         }
     }
     ui.spot(a, None, Act::Field(Field::Timer));
-    ui.icon_button(a.cut_left(24.0).center(28.0, 28.0), g::TIMER, Act::Stopwatch);
+    ui.icon_button(a.cut_left(24.0).center(28.0, 28.0), Sign::Timer, Act::Stopwatch);
     a.cut_left(6.0);
     ui.edit(a, Field::Timer, tr("Timer: 1h 30…"), 13.0);
 }
@@ -517,8 +533,8 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize) {
     let (today, weeks) = (st.today(), st.weeks());
     ui.out.leaves = Some(rect(a.x, a.y, a.w, 56.0 + weeks as f32 * 40.0));
     let mut head = a.cut_top(34.0);
-    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::RIGHT, Act::Day(leaf(st, 1)));
-    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), g::LEFT, Act::Day(leaf(st, -1)));
+    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), Sign::Right, Act::Day(leaf(st, 1)));
+    ui.icon_button(head.cut_right(30.0).center(28.0, 28.0), Sign::Left, Act::Day(leaf(st, -1)));
     if st.day != today {
         let w = ui.p.measure(tr("Today"), 13.0, 600) + 28.0;
         ui.button(head.cut_right(w).inset(2.0, 3.0), None, tr("Today"), Kind::Normal, Act::Day(today));
@@ -527,7 +543,7 @@ fn calendar(ui: &mut Ui, mut a: Rect, events: usize) {
     let w = ui.p.measure(&title, 14.0, 600) + 30.0;
     let mut t = head.cut_left(w);
     ui.spot(t.inset(-4.0, 3.0), Some(9.0), Act::Month);
-    ui.p.icon(if st.month { g::UP } else { g::DOWN }, t.cut_right(20.0), 15.0, c.dim);
+    ui.icon(if st.month { Sign::Up } else { Sign::Down }, t.cut_right(20.0), 15.0, c.dim);
     ui.text(&title, t, 14.0, 600, c.text);
 
     let from = Date::new(st.day.y, st.day.m, 1);
@@ -609,7 +625,7 @@ fn row(ui: &mut Ui, n: &Note, r: Rect, picked: bool) {
     (s.alt, s.middle) = (away.clone(), away);
     face(ui, n, rect(r.x + 10.0, r.y + 10.0, 34.0, 34.0));
     let mut a = rect(r.x + 56.0, r.y, r.w - 56.0, ROW - 4.0);
-    ui.icon_button(a.cut_right(34.0).center(26.0, 26.0), g::CLOSE, Act::NoteAway(n.key));
+    ui.icon_button(a.cut_right(34.0).center(26.0, 26.0), Sign::Close, Act::NoteAway(n.key));
     let time = when(st, n.at);
     let w = ui.p.measure(&time, 11.5, 400) + 4.0;
     ui.right(&time, rect(a.right() - w, a.y + 8.0, w, 18.0), 11.5, 400, c.faint);
@@ -644,7 +660,7 @@ pub fn draw_list(ui: &mut Ui, l: List) {
                     ui.p.stroke(b, 6.0, 1.6, c.faint);
                 }
                 r.cut_left(10.0);
-                ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, Act::TodoDelete(i));
+                ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), Sign::Close, Act::TodoDelete(i));
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
             }
         }
@@ -660,7 +676,7 @@ pub fn draw_list(ui: &mut Ui, l: List) {
                 ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
                 r.cut_left(18.0);
                 ui.text(&when(e.start), r.cut_left(wide), 12.5, 600, c.dim);
-                ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, Act::EventDelete(i));
+                ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), Sign::Close, Act::EventDelete(i));
                 ui.text(&e.title, r, 13.0, 400, if past { c.dim } else { c.text });
             }
         }

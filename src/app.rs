@@ -13,7 +13,7 @@ use crate::panels::settings::{Page, Stage};
 use crate::scene::{self, Scene, BANDS};
 use crate::sources::notes::{self, Told};
 use crate::sources::{self, Msg, Post};
-use crate::sources::{agents, alttab, clips, devices, dock, menu, omarchy, run, tray, update};
+use crate::sources::{agents, alttab, clips, devices, dock, facts, menu, omarchy, run, tray, update};
 use crate::state::{Act, Cmd, Effect, Isle, Level, Panel, Pill, State, Timer};
 use smithay_client_toolkit::background_effect::{BackgroundEffectHandler, BackgroundEffectState};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData, Region};
@@ -40,6 +40,10 @@ use wayland_client::globals::registry_queue_init;
 use wayland_client::protocol::{wl_buffer::WlBuffer, wl_callback, wl_keyboard::WlKeyboard, wl_output, wl_pointer, wl_seat::WlSeat, wl_surface::WlSurface};
 use wayland_client::{Connection, QueueHandle};
 use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1;
+use wayland_protocols::ext::idle_notify::v1::client::{
+    ext_idle_notification_v1::{self, ExtIdleNotificationV1},
+    ext_idle_notifier_v1::ExtIdleNotifierV1,
+};
 use wayland_protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{Shape as Cursor, WpCursorShapeDeviceV1};
 use wayland_protocols::wp::fractional_scale::v1::client::{wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1, wp_fractional_scale_v1};
 use wayland_protocols::wp::linux_dmabuf::zv1::client::{zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1, zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1};
@@ -55,6 +59,10 @@ const NAMESPACE: &str = "hyprisle";
 /// How often the processor and the memory are looked at, and how often while somebody looks at them.
 const PULSE: Duration = Duration::from_secs(3);
 const PULSE_OPEN: Duration = Duration::from_millis(1500);
+/// While the battery or the network is looked at.
+const PULSE_FACTS: Duration = Duration::from_secs(6);
+/// And while nobody can see it.
+const PULSE_AWAY: Duration = Duration::from_secs(60);
 /// How long after a panel was closed its memory is given back.
 const REST: Duration = Duration::from_secs(5);
 /// How often the graphics driver looks through what it keeps after a panel has opened or closed.
@@ -67,7 +75,9 @@ struct Hands {
     media: Sender<(String, Cmd)>,
     volume: Sender<f32>,
     light: Sender<f32>,
+    loud: Sender<(Vec<u32>, f32)>,
     devices: Sender<devices::Ask>,
+    facts: Sender<facts::Ask>,
     tray: Sender<tray::Ask>,
     icons: Sender<String>,
     look: Sender<()>,
@@ -160,6 +170,14 @@ pub struct App {
     told: usize,
     /// The strip lies on top of a window that covers the screen.
     above: bool,
+    /// Windows end below it.
+    reserves: bool,
+    /// Something moved in the last frame, so one more shows where it came to rest.
+    moved: bool,
+    /// Says when nobody has used the computer for a while.
+    idlers: Option<ExtIdleNotifierV1>,
+    idler: Option<ExtIdleNotificationV1>,
+    seat: Option<WlSeat>,
     asked: std::collections::HashSet<String>,
     listening: bool,
     frames: u64,
@@ -191,12 +209,12 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
     let (post, inbox) = channel::channel();
     sources::socket::listen(post.clone())?;
     sources::theme::set_blurred(sources::desk::blurs());
-    let mut st = State::new(cfg.clone(), sources::theme::load(cfg.glass), local_now());
+    let mut st = State::new(cfg.clone(), sources::theme::load((&cfg).into()), local_now());
     st.todos = store::load(&data_dir().join("todos.json"));
     st.own = store::load(&data_dir().join("events.json"));
     st.follow = follow;
     st.update.trouble = update::trouble(exe);
-    sources::theme::set_strength(cfg.glass);
+    sources::theme::set_look((&cfg).into());
     st.timer = Timer::from_kept(&store::load(&data_dir().join("timer.json")), utc_now());
 
     let kept = if cfg.notifications { notes::load(utc_now()) } else { vec![] };
@@ -270,7 +288,9 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
                 drop(run::ask(&["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"]).and(run::ask(&["pactl", "set-sink-volume", "@DEFAULT_SINK@", &format!("{:.0}%", v * 100.0)])))
             }),
             light: run::latest("set brightness", sources::brightness::set),
+            loud: run::latest("set loudness", sources::volume::set),
             devices: devices::watch(post.clone()),
+            facts: facts::watch(post.clone()),
             tray: tray::watch(post.clone()),
             icons: sources::apps::watch(post.clone()),
             look: omarchy::watch(post.clone()),
@@ -291,6 +311,11 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
         alone: false,
         told: 0,
         above: false,
+        reserves: cfg.reserve,
+        moved: false,
+        idlers: globals.bind(&qh, 1..=2, Mine).ok(),
+        idler: None,
+        seat: None,
         asked: Default::default(),
         post: post.clone(),
         listening: false,
@@ -359,7 +384,7 @@ impl App {
         let later = std::mem::take(&mut self.scene.later);
         self.carry_out(later);
         let st = &self.scene.st;
-        let listen = st.cfg.wave && !st.open.is_some_and(|p| st.host(p) == Isle::Pill) && st.pill() == Pill::Media && st.track.as_ref().is_some_and(|t| t.playing);
+        let listen = st.cfg.wave && !st.open.is_some_and(|p| st.host(p) == Isle::Pill) && !st.resting() && st.pill() == Pill::Media && st.track.as_ref().is_some_and(|t| t.playing);
         if listen != self.listening {
             self.listening = listen;
             if listen {
@@ -396,6 +421,9 @@ impl App {
             self.layer.set_layer(if above { Layer::Overlay } else { Layer::Top });
             self.layer.commit();
         }
+        if self.scene.st.reserves() != self.reserves {
+            self.reserve();
+        }
         self.stretch();
         self.point();
         self.draw();
@@ -418,11 +446,13 @@ impl App {
         let now = Instant::now();
         let cfg = self.scene.st.cfg.clone();
         match key {
-            "glass" => {
-                sources::theme::set_strength(cfg.glass);
-                self.scene.st.pal = sources::theme::load(cfg.glass);
+            "glass" | "black" | "border" | "accent" => {
+                sources::theme::set_look((&cfg).into());
+                self.scene.st.pal = sources::theme::load((&cfg).into());
             }
-            "style" | "speed" | "animations" | "font" => self.scene.restyle(now),
+            "language" => crate::logic::i18n::choose(&cfg.language),
+            "dim" => self.watch_idle(),
+            "style" | "speed" | "animations" | "font" | "shadows" => self.scene.restyle(now),
             "margin" | "reserve" => {
                 if self.scene.st.follow {
                     self.scene.st.cfg.margin = sources::desk::gap().unwrap_or(5);
@@ -445,6 +475,7 @@ impl App {
                 }
                 let _ = self.hands.share.send((key, on, cfg.margin + crate::panels::views::PILL_H as i32));
             }
+            "volume" | "brightness" => drop(self.hands.share.send(("levels", cfg.volume || cfg.brightness, 0))),
             _ => {}
         }
         self.scene.refresh(now);
@@ -505,6 +536,10 @@ impl App {
     fn every(&self) -> Duration {
         if self.scene.st.open == Some(Panel::System) {
             PULSE_OPEN
+        } else if matches!(self.scene.st.open, Some(Panel::Battery | Panel::Wifi)) {
+            PULSE_FACTS
+        } else if self.scene.st.resting() {
+            PULSE_AWAY
         } else {
             PULSE
         }
@@ -524,6 +559,13 @@ impl App {
             let st = &mut self.scene.st;
             st.stats.read(st.open == Some(Panel::System));
             self.pulse = Instant::now();
+            let ask = match st.open {
+                Some(Panel::System) if st.card.is_some() => Some(facts::Ask::Card),
+                Some(Panel::Battery) => Some(facts::Ask::Cell),
+                Some(Panel::Wifi) => Some(facts::Ask::Link),
+                _ => None,
+            };
+            ask.map(|a| self.hands.facts.send(a));
         }
         if self.cities.elapsed() > CITIES {
             self.cities = Instant::now();
@@ -619,9 +661,10 @@ impl App {
                 if !sources::theme::set_blurred(self.blur.is_some() && sources::desk::blurs()) {
                     return;
                 }
-                self.scene.st.pal = sources::theme::load(self.scene.st.cfg.glass);
+                self.scene.st.pal = sources::theme::load((&self.scene.st.cfg).into());
             }
             Msg::AltTab(who) => st.wins.who = who,
+            Msg::LevelsOurs(ours) => st.levels = ours,
             Msg::Urgent(address) => {
                 let done = st.urgent(&address);
                 self.carry_out(done);
@@ -648,7 +691,12 @@ impl App {
                 st.net = n;
             }
             Msg::Bluetooth(b) => st.bluetooth = b,
-            Msg::Power(p) => st.power = p,
+            Msg::Power(p) => {
+                st.power = p;
+                if st.open == Some(Panel::Battery) {
+                    let _ = self.hands.facts.send(facts::Ask::Cell);
+                }
+            }
             Msg::Networks(n) => st.networks = Some(n),
             Msg::Asked(what, failed) => {
                 if what.is_some() && st.busy == what {
@@ -664,7 +712,9 @@ impl App {
             }
             Msg::Cities(c) => st.cities = c,
             Msg::Switches(s) => st.switches = s,
-            Msg::Extras(e) => st.extras = e,
+            Msg::Fact(f) => st.learn(f),
+            Msg::Near(n) => st.near = n,
+            Msg::Bar(b) => (st.bar, st.extras) = (b.kinds, b.extras),
             Msg::Tray(t) => {
                 if st.open == Some(Panel::Menu) && !st.menu.as_ref().is_some_and(|m| t.iter().any(|i| i.key == m.0)) {
                     st.act(Act::Close);
@@ -691,13 +741,30 @@ impl App {
     fn move_strip(&mut self) {
         let cfg = &self.scene.st.cfg;
         let high = cfg.margin + crate::panels::views::PILL_H as i32;
-        self.layer.set_exclusive_zone(if cfg.reserve { high } else { 0 });
-        self.layer.commit();
         if cfg.replace_bar {
             sources::thread("bar", move || omarchy::hide_bar(high));
         }
+        self.reserve();
         self.scene.refresh(Instant::now());
         self.change();
+    }
+    /// Keep windows from going under the strip, or let them.
+    fn reserve(&mut self) {
+        let st = &self.scene.st;
+        self.reserves = st.reserves();
+        self.layer.set_exclusive_zone(if self.reserves { st.cfg.margin + crate::panels::views::PILL_H as i32 } else { 0 });
+        self.layer.commit();
+    }
+    /// Ask to be told when nobody is there any more. Hyprland does the counting.
+    fn watch_idle(&mut self) {
+        if let Some(i) = self.idler.take() {
+            i.destroy();
+        }
+        self.scene.st.away.idle = false;
+        let after = self.scene.st.cfg.dim.clamp(0, 24 * 60) as u32;
+        if let (Some(m), Some(seat), true) = (&self.idlers, &self.seat, after > 0) {
+            self.idler = Some(m.get_idle_notification(after * 60_000, seat, &self.qh, Mine));
+        }
     }
     fn note(&mut self, told: Told, now: Instant) -> Vec<Effect> {
         let st = &mut self.scene.st;
@@ -742,6 +809,11 @@ impl App {
             }
             ["menu-close"] if self.scene.st.open == Some(Panel::Start) => Act::Close,
             ["menu-close"] | ["open", "menu"] if self.scene.st.open == Some(Panel::Start) || words[0] == "menu-close" => Act::None,
+            ["level", what, value, ref more @ ..] => {
+                let Some(v) = value.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| (v / 100.0).max(0.0)) else { return "no\n".into() };
+                let level = if what == "light" { Level::Light(v) } else { Level::Volume { value: v, muted: more == ["1"] } };
+                return if self.scene.st.level_told(level) { String::new() } else { "no\n".into() };
+            }
             ["open" | "panel", "menu"] => Act::OmarchyMenu("root"),
             ["open" | "panel", ref rest @ ..] if rest.len() < 2 => {
                 let p = match rest.first() {
@@ -751,12 +823,14 @@ impl App {
                     Some(&"bluetooth") => Panel::Bluetooth,
                     Some(&"sound") => Panel::Sound,
                     Some(&"weather") => Panel::Weather,
+                    Some(&"display") => Panel::Display,
+                    Some(&"battery") => Panel::Battery,
                     Some(&"system") => Panel::System,
                     Some(&"clipboard") => Panel::Clips,
                     Some(&"windows") => Panel::Windows,
                     Some(&"agents") => Panel::Agents,
                     Some(&"settings") => Panel::Settings,
-                    _ => return "There is home, quick, wifi, bluetooth, sound, weather, system, agents, notifications, clipboard, menu, windows and settings.\n".into(),
+                    _ => return "There is home, quick, wifi, bluetooth, sound, display, battery, weather, system, agents, notifications, clipboard, menu, windows and settings.\n".into(),
                 };
                 // `panel` is for keys: it also closes it again.
                 if words[0] == "open" && self.scene.st.open == Some(p) {
@@ -841,11 +915,18 @@ impl App {
             Pill::Level(_) => "volume or brightness",
         };
         let who = |ours| if ours { "in Hyprisle" } else { "from Omarchy" };
-        let (notes, copied, start) = (who(self.scene.st.deck.on), who(self.scene.st.clips.ours), who(self.scene.st.start.ours));
+        let (notes, copied, start, levels) = (who(self.scene.st.deck.on), who(self.scene.st.clips.ours), who(self.scene.st.start.ours), who(self.scene.st.levels));
         let tab = match self.scene.st.wins.who {
             alttab::Who::Hyprisle => "in Hyprisle",
             alttab::Who::Omarchy => "from Omarchy",
             alttab::Who::Own => "a shortcut of your own",
+        };
+        let st = &self.scene.st;
+        let strip = match () {
+            _ if st.resting() => "out of the way",
+            _ if st.tucked() => "out of the way, only the middle pill is there",
+            _ if st.leaves() => "called by the edge of the screen",
+            _ => "there",
         };
         let u = &self.scene.st.update;
         let updates = match (&u.stage, u.newer()) {
@@ -860,7 +941,7 @@ impl App {
             (Stage::Rest, _) => if self.scene.st.cfg.updates == "off" { "off" } else { "not looked yet" }.into(),
         };
         format!(
-            "Hyprisle {}\nupdates: {updates}\nshows: {shows}\nnotifications: {notes}\nclipboard: {copied}\nmenu: {start}\nalt+tab: {tab}\nmemory: {memory}\ndrawn by: {chip}, scale {}\nblur: {blur}\nframes so far: {}\n",
+            "Hyprisle {}\nupdates: {updates}\nstrip: {strip}\nshows: {shows}\nnotifications: {notes}\nclipboard: {copied}\nmenu: {start}\nvolume and brightness: {levels}\nalt+tab: {tab}\nmemory: {memory}\ndrawn by: {chip}, scale {}\nblur: {blur}\nframes so far: {}\n",
             env!("CARGO_PKG_VERSION"),
             self.scale,
             self.frames
@@ -929,6 +1010,14 @@ impl App {
                     let _ = self.hands.volume.send(v);
                     Ok(())
                 }
+                Effect::Loud(streams, v) => {
+                    let _ = self.hands.loud.send((streams, v));
+                    Ok(())
+                }
+                Effect::Facts(a) => {
+                    let _ = self.hands.facts.send(a);
+                    Ok(())
+                }
                 Effect::Light(v) => {
                     let _ = self.hands.light.send(v);
                     Ok(())
@@ -960,8 +1049,8 @@ impl App {
                     late.push(key);
                     config::keep(key, &value)
                 }
-                Effect::Glass => {
-                    late.push("glass");
+                Effect::Moves(key) => {
+                    late.push(key);
                     Ok(())
                 }
                 Effect::SettingsFile => {
@@ -1009,10 +1098,9 @@ impl App {
         if self.scene.stale {
             self.dirty = Dirty::All;
         }
-        if self.waiting || (self.dirty == Dirty::No && !alive) {
+        if self.waiting || (self.dirty == Dirty::No && !alive && !self.moved) {
             return;
         }
-        let Some(gpu) = &mut self.gpu else { return };
         let shapes = self.scene.shapes(now);
         // The blur follows the glass, clicks go by where it is headed.
         let blurred: Vec<_> = shapes.iter().flat_map(|s| pieces(*s, 1.0)).collect();
@@ -1022,13 +1110,20 @@ impl App {
                 self.blurred = blurred;
             }
         }
-        let touch: Vec<_> = self.scene.targets().into_iter().flat_map(|s| pieces(s, 0.0)).collect();
+        let touch: Vec<_> = self.scene.targets().into_iter().chain(self.scene.edges().map(|rect| Shape { rect, radius: 0.0 })).flat_map(|s| pieces(s, 0.0)).collect();
         if touch != self.touch {
             if let Some(r) = region(&self.compositor, &touch) {
                 self.layer.set_input_region(Some(r.wl_region()));
                 self.touch = touch;
+                self.layer.commit();
             }
         }
+        // While it is away the time goes on, but there is nothing to draw.
+        if self.scene.blank(now) && !self.moved && self.drawn.is_empty() {
+            (self.dirty, self.scene.stale) = (Dirty::No, false);
+            return;
+        }
+        let Some(gpu) = &mut self.gpu else { return };
         let k = self.scale;
         let part = match self.scene.wave() {
             Some(w) if self.dirty == Dirty::Wave && !alive => w.inset(-2.0, -2.0),
@@ -1052,7 +1147,7 @@ impl App {
         // The sheet waits for its layer, so the glass and the blur behind it change at the same moment.
         surface.commit();
         self.frames += 1;
-        (self.waiting, self.dirty, self.drawn) = (true, Dirty::No, shapes);
+        (self.waiting, self.dirty, self.drawn, self.moved) = (true, Dirty::No, shapes, alive);
         self.scene.stale = false;
         if let Err(e) = r {
             self.done = Some(Err(e.into()));
@@ -1060,7 +1155,7 @@ impl App {
             // Only now that there is something in its place.
             let cfg = &self.scene.st.cfg;
             let (high, bar, notes, clips, menu) = (cfg.margin + crate::panels::views::PILL_H as i32, cfg.replace_bar, cfg.notifications, cfg.clipboard, cfg.menu);
-            let (tab, no_dock) = (cfg.switcher, cfg.replace_dock);
+            let (tab, no_dock, levels) = (cfg.switcher, cfg.replace_dock, cfg.volume || cfg.brightness);
             let post = self.post.clone();
             sources::thread("bar", move || {
                 if bar {
@@ -1069,8 +1164,8 @@ impl App {
                 if no_dock {
                     dock::hide();
                 }
-                if notes || clips || menu {
-                    omarchy::take(notes, clips, menu, &post);
+                if notes || clips || menu || levels {
+                    omarchy::take(notes, clips, menu, levels, &post);
                 }
                 if tab {
                     alttab::take(&post);
@@ -1216,7 +1311,7 @@ fn after_a_start(news: Option<News>, seen: bool) {
 /// The cities of the world clock, and what else is on the bar of Omarchy.
 fn around(post: Post) {
     sources::thread("around", move || {
-        let _ = post.send(Msg::Extras(omarchy::extras()));
+        let _ = post.send(Msg::Bar(omarchy::bar()));
         let _ = post.send(Msg::Cities(omarchy::cities()));
     });
 }
@@ -1378,6 +1473,7 @@ impl Dispatch2<hyprland_toplevel_export_frame_v1::HyprlandToplevelExportFrameV1,
 }
 silent!(
     WpSinglePixelBufferManagerV1,
+    ExtIdleNotifierV1,
     WlBuffer,
     WpViewporter,
     WpViewport,
@@ -1406,6 +1502,16 @@ impl Dispatch2<hyprland_focus_grab_v1::HyprlandFocusGrabV1, App> for Mine {
     }
 }
 
+impl Dispatch2<ExtIdleNotificationV1, App> for Mine {
+    fn event(&self, app: &mut App, i: &ExtIdleNotificationV1, e: ext_idle_notification_v1::Event, _: &Connection, _: &QueueHandle<App>) {
+        if app.idler.as_ref() == Some(i) {
+            app.scene.st.away.idle = matches!(e, ext_idle_notification_v1::Event::Idled);
+            app.scene.refresh(Instant::now());
+            app.change();
+        }
+    }
+}
+
 impl CompositorHandler for App {
     fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: i32) {}
     fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, _: wl_output::Transform) {}
@@ -1413,6 +1519,9 @@ impl CompositorHandler for App {
         self.waiting = false;
     }
     fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlSurface, o: &wl_output::WlOutput) {
+        if let Some(name) = self.outputs.info(o).and_then(|i| i.name) {
+            sources::desk::on_screen(&name);
+        }
         // On a low screen there is less room for a panel.
         let tall = self.outputs.info(o).and_then(|i| i.logical_size).map_or(1080, |s| s.1);
         let want = scene::height(self.scene.st.cfg.margin as f32, tall as f32) as i32;
@@ -1442,6 +1551,10 @@ impl SeatHandler for App {
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat, c: Capability) {
+        if self.seat.is_none() {
+            self.seat = Some(seat.clone());
+            self.watch_idle();
+        }
         if c == Capability::Keyboard && self.keyboard.is_none() {
             let repeat = Box::new(|app: &mut App, _: &WlKeyboard, e: KeyEvent| {
                 app.type_key(e);

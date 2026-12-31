@@ -25,12 +25,13 @@ src/
   main.rs      commands of the program
   app.rs       Wayland, input, the loop; carries out effects
   state.rs     all that is known; `act` turns an action into effects
+  hide.rs      when the strip leaves by itself, what brings it back, and what protects OLED screens
   scene.rs     what is on the glass, how it moves, what is under the pointer
   keys.rs      what the keys do
   config.rs    settings: reading, defaults, writing a single one
   render.rs    all views with made-up data, as pictures
   panels/      one file for each panel: what it does and how it is drawn
-  draw/        painter, glass, springs, colours, controls, graphics context
+  draw/        painter, glass, springs, colours, controls, the icons of the strip, graphics context
   sources/     one thread each that listens to the system, and the Omarchy plugins
   logic/       decisions without the system: dates, search, languages, releases
 packaging/     service, menu entry, example settings, build, uninstall and release scripts

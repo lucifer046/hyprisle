@@ -13,7 +13,7 @@ use crate::panels::notifications::{Deck, Tab};
 use crate::panels::settings::{Page, Update};
 use crate::panels::start::Start;
 use crate::panels::windows::Wins;
-use crate::sources::{agents, apps::App, clips, desk::Desk, devices, menu, notes, omarchy, stats::Stats, tray, update, volume::Sound, weather::Weather};
+use crate::sources::{agents, apps::App, clips, desk::Desk, devices, facts, menu, notes, omarchy, stats::Stats, tray, update, volume::Sound, weather::Weather};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,10 @@ pub enum Field {
     Wins,
     /// And the one for settings.
     Find,
+    /// What somebody is called.
+    Name,
+    /// The password of a network.
+    Secret,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,6 +96,8 @@ pub enum Panel {
     Agents,
     /// Our own settings.
     Settings,
+    Display,
+    Battery,
 }
 
 /// What can be dragged to a value.
@@ -100,8 +106,11 @@ pub enum Slide {
     Song,
     Volume,
     Light,
-    /// How much body the glass has.
-    Glass,
+    Mic,
+    /// The program that plays this stream.
+    Program(u32),
+    /// A setting that is a number.
+    Amount(&'static str),
 }
 
 /// The switches of Omarchy.
@@ -143,8 +152,25 @@ pub enum Act {
     Device(String, bool),
     Output(String),
     Mute,
+    /// The same for the microphone.
+    Deaf,
+    Input(String),
+    Quieten(u32),
+    /// Look for Bluetooth devices, and pair the one with this address.
+    Scan,
+    Pair(String),
+    /// Change something about the displays or the battery, then look again.
+    Change(Vec<String>, facts::Ask),
+    /// Which display is shown.
+    Screen(usize),
+    /// This mode of power.
+    Power(String),
+    /// Something in the menu of Omarchy that is done at once.
+    Entry(&'static [&'static str]),
     /// Louder or quieter by so many percent.
     Louder(i32),
+    /// The same for the light of the display.
+    Brighter(i32),
     /// The next power mode.
     Mode,
     Tray(String),
@@ -197,6 +223,8 @@ pub enum Act {
     Settings(Page),
     /// One of them, by its name in the file.
     Set(&'static str, toml::Value),
+    /// Open the list of what there is for a setting, or close it.
+    Choose(&'static str),
     SettingsReset,
     /// Open the file they are in.
     SettingsFile,
@@ -229,8 +257,11 @@ pub enum Effect {
     OmarchyMenu(&'static str),
     OmarchyPanel(String),
     Devices(devices::Ask),
+    Facts(facts::Ask),
     Tray(tray::Ask),
     Volume(f32),
+    /// These streams, or without any the microphone.
+    Loud(Vec<u32>, f32),
     Light(f32),
     Note(notes::Say),
     SaveNotes,
@@ -239,8 +270,8 @@ pub enum Effect {
     Agents(agents::Ask),
     /// Write a setting down, and do what it means outside.
     Set(&'static str, toml::Value),
-    /// The glass is another one, for as long as the slider moves.
-    Glass,
+    /// This setting is another one, for as long as its slider moves.
+    Moves(&'static str),
     SettingsFile,
     Update(update::Ask),
     /// Say that there is this version.
@@ -378,6 +409,10 @@ pub struct State {
     pub open: Option<Panel>,
     /// The pointer is on the pill.
     pub over: bool,
+    /// How the strip hides.
+    pub away: crate::hide::Hiding,
+    /// The setting whose choices are open, and where its button is in the panel.
+    pub choice: Option<(&'static str, f32)>,
     /// How tall a panel may be, and how wide the screen is.
     pub room: f32,
     pub wide: f32,
@@ -410,15 +445,30 @@ pub struct State {
     pub sound: Sound,
     /// How bright the screen is; `None`: that cannot be changed.
     pub light: Option<f32>,
+    /// Omarchy asks us before it shows one of these two.
+    pub levels: bool,
     pub weather: Option<Weather>,
     pub cities: Vec<(String, i64)>,
     pub switches: omarchy::Switches,
+    /// What is on the bar of Omarchy, in its order; nothing: nobody knows.
+    pub bar: Vec<String>,
     pub extras: Vec<omarchy::Extra>,
     pub tray: Vec<tray::Item>,
     /// Whose menu is open, and what is in it.
     pub menu: Option<(String, Vec<tray::Line>)>,
     /// `None`: nobody has looked yet.
     pub networks: Option<Vec<devices::Network>>,
+    /// The network whose password is being typed.
+    pub joins: Option<String>,
+    /// Devices that could be paired.
+    pub near: Vec<devices::Device>,
+    pub screens: Vec<facts::Screen>,
+    pub screen: usize,
+    /// How large text is in Omarchy.
+    pub letters: i64,
+    pub cell: facts::Cell,
+    pub link: facts::Link,
+    pub card: Option<facts::Card>,
     /// What was asked for and is not done yet: a network or a device.
     pub busy: Option<String>,
     pub failed: Option<String>,
@@ -441,6 +491,8 @@ impl State {
             ahead: 0,
             open: None,
             over: false,
+            away: Default::default(),
+            choice: None,
             room: 2000.0,
             wide: 1440.0,
             track: None,
@@ -468,13 +520,23 @@ impl State {
             power: Default::default(),
             sound: Sound::default(),
             light: None,
+            levels: false,
             weather: None,
             cities: vec![],
             switches: Default::default(),
+            bar: vec![],
             extras: vec![],
             tray: vec![],
             menu: None,
             networks: None,
+            joins: None,
+            near: vec![],
+            screens: vec![],
+            screen: 0,
+            letters: 12,
+            cell: Default::default(),
+            link: Default::default(),
+            card: None,
             busy: None,
             failed: None,
             stats: Stats::default(),
@@ -484,13 +546,6 @@ impl State {
             follow: false,
             update: Update::default(),
         }
-    }
-    /// The pills there are, in their order. The one in the middle is always there, everything else can be left out.
-    pub fn isles(&self) -> Vec<Isle> {
-        if self.above() {
-            return vec![Isle::Pill];
-        }
-        self.row()
     }
     /// The pills that somebody has chosen, from left to right.
     pub fn row(&self) -> Vec<Isle> {
@@ -520,11 +575,43 @@ impl State {
             Isle::Pill
         }
     }
+    /// Something about the computer that was asked for.
+    pub fn learn(&mut self, f: facts::Fact) {
+        match f {
+            facts::Fact::Screens(all, letters) => {
+                (self.screens, self.letters) = (all, letters);
+                if self.screen >= self.screens.len() {
+                    self.screen = self.screens.iter().position(|s| s.focused).unwrap_or(0);
+                }
+            }
+            facts::Fact::Cell(c) => self.cell = c,
+            facts::Fact::Link(l) => self.link = l,
+            facts::Fact::Card(c) => self.card = c,
+        }
+    }
+    /// Where something of ours is on the bar of Omarchy; `None`: somebody does not want it there.
+    pub fn place(&self, what: &str) -> Option<usize> {
+        let kinds: &[&str] = match what {
+            "keyboard" => &["keyboard-layout"],
+            "sound" => &["audio"],
+            "display" => &["monitor"],
+            "battery" => &["power", "battery"],
+            w @ ("weather" | "network" | "bluetooth" | "microphone") => &[w],
+            _ => return Some(0),
+        };
+        let at = self.bar.iter().position(|k| kinds.contains(&k.as_str()));
+        // Nobody misses a microphone that was never there.
+        at.or_else(|| ((self.bar.is_empty() || !self.cfg.same_bar) && what != "microphone").then_some(0))
+    }
+    /// Is this in the pill at the right?
+    pub fn shows(&self, what: &str) -> bool {
+        self.cfg.shows(what) && self.place(what).is_some()
+    }
     /// What there is in the way of extras, without what is not in use right now.
     pub fn extras(&self) -> impl Iterator<Item = &omarchy::Extra> {
         self.extras.iter().filter(|e| match e.id.rsplit('.').next() {
             Some("camera") => self.switches.camera,
-            Some("mv7plus") => self.sound.inputs.iter().any(|i| i.contains("MV7")),
+            Some("mv7plus") => self.sound.inputs.iter().any(|i| i.1.contains("MV7")),
             _ => true,
         })
     }
@@ -559,10 +646,18 @@ impl State {
                 self.light = Some(v);
                 vec![Effect::Light(v)]
             }
-            Slide::Glass => {
-                let (from, to) = crate::panels::settings::GLASS;
-                self.cfg.glass = ((from + v * (to - from)) * 100.0).round() / 100.0;
-                vec![Effect::Glass]
+            Slide::Mic => {
+                (self.sound.mic, self.sound.deaf) = (v, false);
+                vec![Effect::Loud(vec![], v)]
+            }
+            Slide::Program(id) => {
+                let Some(p) = self.sound.programs.iter_mut().find(|p| p.streams.first() == Some(&id)) else { return vec![] };
+                (p.volume, p.muted) = (v, false);
+                vec![Effect::Loud(p.streams.clone(), v)]
+            }
+            Slide::Amount(key) => {
+                let set = self.set(key, Config::at(key, v));
+                set.iter().map(|_| Effect::Moves(key)).collect()
             }
         }
     }
@@ -597,10 +692,10 @@ impl State {
         if self.timer.is_some() {
             return Pill::Timer;
         }
-        if self.music().is_some() {
+        if self.cfg.music && self.music().is_some() {
             return Pill::Media;
         }
-        let soon = self.own.iter().filter(|e| crate::logic::date::minutes(e.start) != 0 && (-60..=SOON).contains(&(e.start - self.now))).min_by_key(|e| e.start);
+        let soon = self.own.iter().filter(|_| self.cfg.events).filter(|e| crate::logic::date::minutes(e.start) != 0 && (-60..=SOON).contains(&(e.start - self.now))).min_by_key(|e| e.start);
         soon.map_or(Pill::Idle, |e| Pill::Next(e.start, e.title.clone()))
     }
     /// How long until something changes by itself, apart from what moves. `None`: only with the next minute.
@@ -613,7 +708,7 @@ impl State {
         });
         let song = self.track.as_ref().filter(|t| t.playing && t.duration > 0.0).map(|_| Duration::from_secs(1));
         let ends = [self.level.map(|l| l.1), self.toast.as_ref().map(|t| t.until), self.paused_at.map(|p| p + PAUSED), self.wins.due];
-        let ends = ends.into_iter().flatten().filter(|t| *t > now).map(|t| t - now + Duration::from_millis(2));
+        let ends = ends.into_iter().flatten().filter(|t| *t > now).chain(self.hides_next()).map(|t| t.saturating_duration_since(now) + Duration::from_millis(2));
         ends.chain(seconds).chain(song).chain(self.deck.wakes()).min()
     }
     /// The computer has slept for so long. The time of a timer went on.
@@ -624,6 +719,18 @@ impl State {
     }
     pub fn show_level(&mut self, l: Level) {
         self.level = Some((l, Instant::now() + LEVEL));
+    }
+    /// Omarchy is about to show this. The answer: whether it can be seen here instead. It is also asked about what we cannot
+    /// see ourselves: a screen with a cable, or a volume that is raised somewhere on its way.
+    pub fn level_told(&mut self, l: Level) -> bool {
+        let (wanted, slider) = match l {
+            Level::Volume { .. } => (self.cfg.volume, matches!(self.open, Some(Panel::Quick | Panel::Sound))),
+            Level::Light(_) => (self.cfg.brightness, self.open == Some(Panel::Quick) && self.light.is_some()),
+        };
+        if wanted && self.open.is_none() {
+            self.show_level(l);
+        }
+        wanted && (self.open.is_none() || slider)
     }
     /// The song has changed, or what it does.
     pub fn play(&mut self, t: Option<Track>) {
@@ -690,6 +797,9 @@ impl State {
         if a != Act::SettingsReset {
             self.sure = false;
         }
+        if !matches!(a, Act::None | Act::Choose(_)) {
+            self.choice = None;
+        }
         match a {
             Act::None | Act::Slide(_) => vec![],
             Act::Toggle => self.act(Act::Open(Panel::Home)),
@@ -706,7 +816,14 @@ impl State {
                         done.extend(self.deck.tidy());
                         self.tab = if self.deck.unseen() > 0 { Tab::Notes } else { Tab::Todos };
                     }
-                    Panel::Wifi => done.push(Effect::Devices(devices::Ask::Networks)),
+                    Panel::Settings => drop(self.drafts.insert(Field::Name, TextBox::new(&self.cfg.name))),
+                    Panel::Wifi => done.extend([Effect::Devices(devices::Ask::Networks), Effect::Facts(facts::Ask::Link)]),
+                    Panel::Display => {
+                        self.screen = usize::MAX;
+                        done.push(Effect::Facts(facts::Ask::Screens));
+                    }
+                    Panel::Battery => done.push(Effect::Facts(facts::Ask::Cell)),
+                    Panel::System => done.push(Effect::Facts(facts::Ask::Card)),
                     Panel::Clips => done.extend(self.open_clips()),
                     Panel::Windows => self.open_wins(),
                     Panel::Agents => done.extend(self.ask_agents(agents::Ask::Look(self.pal.dark))),
@@ -724,6 +841,8 @@ impl State {
                 }
                 self.close_wins();
                 self.drafts.remove(&Field::Find);
+                self.drafts.remove(&Field::Secret);
+                (self.joins, self.near) = (None, vec![]);
                 self.open = None;
                 self.month = false;
                 self.field = None;
@@ -778,6 +897,11 @@ impl State {
                 vec![]
             }
             Act::Set(key, value) => self.set(key, value),
+            Act::Choose(key) => {
+                self.choice = if self.choice.is_some_and(|c| c.0 == key) { None } else { Some((key, 0.0)) };
+                self.field = None;
+                vec![]
+            }
             Act::SettingsReset => self.reset_settings(),
             Act::SettingsFile => self.leave(Effect::SettingsFile),
             Act::Update => self.update(),
@@ -831,10 +955,12 @@ impl State {
                 if n.used || self.busy.is_some() {
                     return vec![];
                 }
-                // Omarchy's own panel asks for the password.
+                self.drafts.remove(&Field::Secret);
                 if n.secure && !n.known {
-                    return self.act(Act::OmarchyPanel("network".into()));
+                    (self.joins, self.field, self.failed) = (Some(n.name), Some(Field::Secret), None);
+                    return vec![];
                 }
+                self.joins = None;
                 (self.busy, self.failed) = (Some(n.name.clone()), None);
                 vec![Effect::Devices(devices::Ask::Join(n)), Effect::Devices(devices::Ask::Networks)]
             }
@@ -854,10 +980,45 @@ impl State {
                 self.sound.muted = !self.sound.muted;
                 vec![Effect::Run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", if self.sound.muted { "1" } else { "0" }].map(String::from).into())]
             }
+            Act::Deaf => {
+                self.sound.deaf = !self.sound.deaf;
+                vec![Effect::Run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", if self.sound.deaf { "1" } else { "0" }].map(String::from).into())]
+            }
+            Act::Input(name) => vec![Effect::Run(["pactl", "set-default-source", &name].map(String::from).into())],
+            Act::Quieten(id) => {
+                let Some(p) = self.sound.programs.iter_mut().find(|p| p.streams.first() == Some(&id)) else { return vec![] };
+                p.muted = !p.muted;
+                let to = if p.muted { "1" } else { "0" };
+                p.streams.iter().map(|s| Effect::Run(["pactl", "set-sink-input-mute", &s.to_string(), to].map(String::from).into())).collect()
+            }
+            Act::Scan if self.busy.is_none() => {
+                (self.busy, self.failed) = (Some(devices::SCAN.into()), None);
+                vec![Effect::Devices(devices::Ask::Scan)]
+            }
+            Act::Pair(address) if self.busy.is_none() => {
+                (self.busy, self.failed) = (Some(address.clone()), None);
+                vec![Effect::Devices(devices::Ask::Pair(address))]
+            }
+            Act::Scan | Act::Pair(_) => vec![],
+            Act::Change(words, then) => vec![Effect::Facts(facts::Ask::Do(words, Box::new(then)))],
+            Act::Screen(i) => {
+                self.screen = i;
+                vec![]
+            }
+            Act::Power(mode) => {
+                self.power.mode = mode.clone();
+                vec![Effect::Devices(devices::Ask::Mode(mode))]
+            }
+            Act::Entry(words) => self.leave(Effect::Run(words.iter().map(|w| w.to_string()).collect())),
             Act::Louder(by) => {
                 let v = (self.sound.volume + by as f32 / 100.0).clamp(0.0, 1.0);
                 self.slid(Slide::Volume, v)
             }
+            Act::Brighter(by) => match self.light {
+                // A dark display cannot be made brighter by somebody who sees nothing.
+                Some(v) => self.slid(Slide::Light, (v + by as f32 / 100.0).clamp(0.05, 1.0)),
+                None => vec![],
+            },
             Act::Mode => {
                 let all = &self.power.modes;
                 let Some(next) = all.iter().position(|m| *m == self.power.mode).and_then(|i| all.get((i + 1) % all.len())).cloned() else { return vec![] };
@@ -942,7 +1103,14 @@ impl State {
             return vec![];
         }
         let done = match f {
-            Field::Clips | Field::Start | Field::Wins | Field::Find => return vec![],
+            Field::Clips | Field::Start | Field::Wins | Field::Find | Field::Name => return vec![],
+            Field::Secret => {
+                let Some(name) = self.joins.take().filter(|_| self.busy.is_none()) else { return vec![] };
+                // Spaces can belong to it.
+                let secret = self.drafts.remove(&f).map(|t| t.text).unwrap_or_default();
+                (self.busy, self.failed, self.field) = (Some(name.clone()), None, None);
+                vec![Effect::Devices(devices::Ask::Enter(name, devices::Secret(secret))), Effect::Devices(devices::Ask::Networks)]
+            }
             Field::Todo => {
                 self.todos.insert(0, Todo { text, done: false, day: self.today() });
                 vec![Effect::SaveTodos]
@@ -975,7 +1143,44 @@ pub mod tests {
     pub fn state() -> State {
         // A Wednesday, half past nine.
         let now = Date::new(2026, 12, 30).at(9 * 60 + 30);
-        State::new(Config { margin: 5, ..Default::default() }, Palette::new(true, rgb(0x7fbbb3), 0.7), now)
+        // It stands still, so that it is known where everything is.
+        State::new(Config { margin: 5, shift: false, ..Default::default() }, Palette::new(true, rgb(0x7fbbb3), 0.7), now)
+    }
+    #[test]
+    fn the_icons_are_those_of_the_bar_of_omarchy() {
+        let mut st = state();
+        for w in ["network", "sound", "display", "battery", "clock"] {
+            assert!(st.shows(w), "{w}: nobody knows what is there, so all of it is");
+        }
+        st.bar = ["power", "monitor", "network", "clock"].map(String::from).into();
+        assert!(st.shows("network") && !st.shows("sound") && st.shows("clock") && st.shows("quick"));
+        assert!(st.place("battery") < st.place("display") && st.place("display") < st.place("network"), "in their order");
+        st.cfg.same_bar = false;
+        assert!(st.shows("sound") && !st.shows("microphone"));
+        st.cfg.status.retain(|s| s != "sound");
+        assert!(!st.shows("sound"));
+    }
+    #[test]
+    fn a_password_goes_nowhere_when_the_panel_closes() {
+        let mut st = state();
+        st.act(Act::Open(Panel::Wifi));
+        (st.joins, st.field) = (Some("Home".into()), Some(Field::Secret));
+        st.drafts.insert(Field::Secret, TextBox::new("hunter22"));
+        st.act(Act::Open(Panel::Quick));
+        assert!(st.joins.is_none() && !st.drafts.contains_key(&Field::Secret));
+        assert!(st.act(Act::Submit(Field::Secret)).is_empty());
+    }
+    #[test]
+    fn programs_the_microphone_and_the_light() {
+        let mut st = state();
+        st.sound.programs = vec![crate::sources::volume::Program { name: "Player".into(), volume: 1.0, muted: true, streams: vec![4, 9] }];
+        assert_eq!(st.slid(Slide::Program(4), 0.5), [Effect::Loud(vec![4, 9], 0.5)]);
+        assert!(!st.sound.programs[0].muted && st.slid(Slide::Program(5), 0.5).is_empty());
+        assert_eq!(st.act(Act::Quieten(4)).len(), 2, "all that it plays");
+        assert_eq!(st.slid(Slide::Mic, 0.3), [Effect::Loud(vec![], 0.3)]);
+        assert!(st.act(Act::Brighter(5)).is_empty(), "there is no light to change");
+        st.light = Some(0.07);
+        assert_eq!(st.act(Act::Brighter(-5)), [Effect::Light(0.05)]);
     }
     pub fn song(playing: bool) -> Track {
         Track {
@@ -1005,6 +1210,31 @@ pub mod tests {
         assert_eq!(st.pill(), Pill::Timer);
         st.show_level(Level::Light(0.5));
         assert_eq!((st.pill(), st.rests()), (Pill::Level(Level::Light(0.5)), Pill::Timer));
+    }
+    #[test]
+    fn what_cannot_be_seen_here_stays_with_omarchy() {
+        let (loud, light) = (Level::Volume { value: 1.3, muted: false }, Level::Light(0.4));
+        let mut st = state();
+        assert!(st.level_told(loud) && st.pill() == Pill::Level(loud));
+        assert!(st.level_told(light) && st.pill() == Pill::Level(light) && st.light.is_none(), "another screen may be meant");
+        (st.level, st.cfg.volume) = (None, false);
+        assert!(!st.level_told(loud) && st.level_told(light), "each of them for itself");
+        (st.level, st.cfg.volume) = (None, true);
+        for (panel, volume, brightness) in [(Panel::Quick, true, true), (Panel::Sound, true, false), (Panel::Home, false, false)] {
+            (st.open, st.light) = (Some(panel), Some(0.4));
+            assert_eq!((st.level_told(loud), st.level_told(light)), (volume, brightness), "{panel:?} has a slider or not");
+            assert!(st.level.is_none());
+        }
+    }
+    #[test]
+    fn the_volume_is_seen_over_a_film() {
+        let mut st = state();
+        st.desk.full = true;
+        assert!(!st.above());
+        st.show_level(Level::Light(0.5));
+        assert!(st.above() && st.isles() == [Isle::Pill]);
+        st.level = Some((Level::Light(0.5), Instant::now()));
+        assert!(!st.above(), "and goes again");
     }
     #[test]
     fn a_paused_song_stays_for_a_while() {
@@ -1088,7 +1318,13 @@ pub mod tests {
         let mut st = state();
         let n = |name: &str, secure, known| devices::Network { name: name.into(), strength: 3, secure, known, used: false };
         st.networks = Some(vec![n("New", true, false), n("Home", true, true)]);
-        assert_eq!(st.act(Act::Join(0)), [Effect::OmarchyPanel("network".into())]);
+        assert_eq!(st.act(Act::Join(0)), [], "it needs a password first");
+        assert!(st.field == Some(Field::Secret) && st.act(Act::Submit(Field::Secret)).is_empty());
+        st.drafts.insert(Field::Secret, TextBox::new("open sesame "));
+        let done = st.act(Act::Submit(Field::Secret));
+        assert!(matches!(&done[0], Effect::Devices(devices::Ask::Enter(_, s)) if s.0 == "open sesame "));
+        assert!(st.joins.is_none() && !st.drafts.contains_key(&Field::Secret) && st.busy.is_some());
+        st.busy = None;
         assert_eq!(st.act(Act::Join(1)).len(), 2);
         assert_eq!(st.busy.as_deref(), Some("Home"));
         assert_eq!(st.act(Act::Join(1)), [], "one after the other");

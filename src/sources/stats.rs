@@ -13,6 +13,8 @@ pub struct Stats {
     pub lately: VecDeque<f32>,
     pub used: u64,
     pub total: u64,
+    pub swap_used: u64,
+    pub swap_total: u64,
     /// In degrees Celsius.
     pub heat: Option<f32>,
     pub gpu: Option<f32>,
@@ -37,8 +39,12 @@ impl Stats {
                 self.lately.drain(..self.lately.len().saturating_sub(KEPT));
             }
         }
-        if let Some((used, total)) = read_to_string("/proc/meminfo").ok().and_then(|t| memory(&t)) {
+        let info = read_to_string("/proc/meminfo").ok();
+        if let Some((used, total)) = info.as_deref().and_then(memory) {
             (self.used, self.total) = (used, total);
+        }
+        if let Some((used, total)) = info.as_deref().and_then(|t| room(t, "SwapTotal:", "SwapFree:")) {
+            (self.swap_used, self.swap_total) = (used, total);
         }
         if !all {
             self.traffic = None;
@@ -77,9 +83,13 @@ fn cpu(t: &str) -> Option<(u64, u64)> {
     Some((total - n.get(3)? - n.get(4)?, total))
 }
 fn memory(t: &str) -> Option<(u64, u64)> {
+    room(t, "MemTotal:", "MemAvailable:")
+}
+/// How much of it is used, and how much there is.
+fn room(t: &str, all: &str, free: &str) -> Option<(u64, u64)> {
     let get = |name: &str| t.lines().find_map(|l| l.strip_prefix(name))?.split_whitespace().next()?.parse::<u64>().ok();
-    let total = get("MemTotal:")? << 10;
-    Some((total.saturating_sub(get("MemAvailable:")? << 10), total))
+    let total = get(all)? << 10;
+    Some((total.saturating_sub(get(free)? << 10), total))
 }
 /// What came in and went out, over everything that leads outside.
 fn traffic(t: &str) -> (u64, u64) {

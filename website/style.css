@@ -293,8 +293,8 @@ kbd {
 .depths::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); opacity: .3; -webkit-mask: linear-gradient(#000 calc(100% - 160px), transparent), url(assets/depths.svg) top / cover; -webkit-mask-composite: source-in; mask: linear-gradient(#000 calc(100% - 160px), transparent) intersect, url(assets/depths.svg) top / cover; }
 .depths > section { min-height: 100svh; padding: 78px var(--in) 34px; display: flex; flex-direction: column; justify-content: center; }
 
-.tabs { position: relative; display: grid; grid-template-columns: repeat(8, auto); justify-content: space-between; gap: 4px; margin: 18px 0 14px; padding: 5px; border-radius: 27px; background: color-mix(in srgb, var(--body) 66%, transparent); box-shadow: var(--rim); }
-.tabs button { position: relative; transition: color .15s; padding: 0 clamp(10px, 1.35vw, 22px); height: 44px; border-radius: 22px; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.008em; white-space: nowrap; }
+.tabs { position: relative; display: grid; grid-template-columns: repeat(11, auto); justify-content: space-between; gap: 4px; margin: 18px 0 14px; padding: 5px; border-radius: 27px; background: color-mix(in srgb, var(--body) 66%, transparent); box-shadow: var(--rim); }
+.tabs button { position: relative; transition: color .15s; padding: 0 clamp(8px, 1vw, 18px); height: 44px; border-radius: 22px; font-size: clamp(.9375rem, 1.2vw, 1.0625rem); font-weight: 600; letter-spacing: -.008em; white-space: nowrap; }
 .tabs button:not([aria-selected=true]):hover { background: var(--lift); }
 .tabs button[aria-selected=true] { color: var(--on-accent); }
 
@@ -327,8 +327,8 @@ html:not(.js) .stage { margin-top: 24px; }
 html:not(.js) .frame { display: grid; gap: 40px; padding: 16px; }
 html:not(.js) .pod:not(.link) { width: max-content; } html:not(.js) .pod .rest { position: static; translate: none; }
 
-.tiled { --tile: color-mix(in srgb, var(--body) 84%, transparent); flex: 1; max-height: 880px; margin-top: 22px; display: grid; gap: 12px; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: minmax(max-content, 1fr) repeat(2, minmax(max-content, .5fr));
-  grid-template-areas: "m m m m m b b b b b b b" "r r r r r t t t t n n n" "r r r r r t t t t o o o"; }
+.tiled { --tile: color-mix(in srgb, var(--body) 84%, transparent); flex: 1; max-height: 1160px; margin-top: 22px; display: grid; gap: 12px; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: minmax(max-content, 1fr) repeat(2, minmax(max-content, .5fr)) max-content;
+  grid-template-areas: "m m m m m b b b b b b b" "r r r r r t t t t n n n" "r r r r r t t t t o o o" "i i i i i i i i i i i i"; }
 .tiled > div { min-width: 0; padding: clamp(18px, 1.8vw, 28px); border-radius: 24px; background: var(--tile); box-shadow: var(--rim); }
 .tiled p { margin-top: 8px; color: var(--soft); font-size: 1rem; line-height: 1.5; }
 .pair { white-space: nowrap; }
@@ -381,6 +381,8 @@ html:not(.js) .pod:not(.link) { width: max-content; } html:not(.js) .pod .rest {
 .themes[data-large] button i { height: 12px; border-radius: 6px; background: var(--b); }
 .themes[data-large] button i:nth-child(2) { background: var(--c); }
 .themes[data-large] button:hover { scale: 1.02; }
+.tile-icons { grid-area: i; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px clamp(20px, 2.4vw, 36px); }
+.tile-icons img { grid-column: 1 / -1; display: block; width: 100%; height: auto; }
 .tile-new { grid-area: n; } .tile-own { grid-area: o; }
 .tile-new p, .tile-own p { font-size: .9375rem; line-height: 1.45; }
 
@@ -449,10 +451,10 @@ a:hover { text-decoration-thickness: 2px; }
 }
 @media (max-width: 1080px) {
   .tabs { display: flex; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
-  .tabs button { flex: none; padding: 0 16px; }
+  .tabs button { flex: none; padding: 0 16px; font-size: 1.0625rem; }
   .told { flex-direction: column; align-items: flex-start; }
   .js .stage { height: clamp(460px, 100svh - 380px, 700px); }
-  .tiled { flex: none; max-height: none; grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-template-areas: "b b" "m r" "t n" "t o"; }
+  .tiled { flex: none; max-height: none; grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-template-areas: "b b" "m r" "t n" "t o" "i i"; }
   .ways { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 30px; }
   footer { grid-template-columns: 1fr; }
   .links { justify-content: start; }
@@ -463,8 +465,10 @@ a:hover { text-decoration-thickness: 2px; }
   .tabs { margin-left: calc(-1 * var(--side)); margin-right: calc(-1 * var(--side)); padding: 5px var(--side); border-radius: 0; background: none; box-shadow: none; }
   .js .stage { height: 580px; }
   .about { min-height: 4.7em; }
-  .tiled { grid-template-columns: minmax(0, 1fr); grid-template-areas: "m" "b" "r" "t" "n" "o"; }
-  .tile-back, .steps { grid-template-columns: minmax(0, 1fr); }
+  .tiled { grid-template-columns: minmax(0, 1fr); grid-template-areas: "m" "b" "r" "t" "n" "o" "i"; }
+  .tile-back, .steps, .tile-icons { grid-template-columns: minmax(0, 1fr); }
+  /* The end with the icons, large enough to see them. */
+  .tile-icons img { height: 190px; object-fit: cover; object-position: 97% 0; }
   .told .themes { width: 100%; flex-wrap: wrap; }
 }
 @media (max-width: 640px) {

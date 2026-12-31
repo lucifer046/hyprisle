@@ -1,5 +1,6 @@
 //! Alt+Tab: live pictures of every window, on all workspaces. The one used last comes first, typing looks for one.
-use crate::draw::ui::{g, List, Shot, Ui};
+use crate::draw::signs::Sign;
+use crate::draw::ui::{List, Shot, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::i18n::tr;
 use crate::logic::search::{other_layout, score, score_exact};
@@ -198,11 +199,11 @@ pub fn draw(ui: &mut Ui) {
     if !st.wins_sought().is_empty() {
         let mut f = a.cut_top(SEARCH - 6.0);
         a.cut_top(6.0);
-        ui.p.icon(g::SEARCH, f.cut_left(28.0), 16.0, c.dim);
+        ui.icon(Sign::Search, f.cut_left(28.0), 16.0, c.dim);
         ui.edit(f, Field::Wins, "", 14.0);
     }
     if st.wins.found.is_empty() {
-        return ui.empty(a, g::WINDOW, tr("No windows"), if st.wins_sought().is_empty() { "" } else { tr("Nothing matches") });
+        return ui.empty(a, Sign::App, tr("No windows"), if st.wins_sought().is_empty() { "" } else { tr("Nothing matches") });
     }
     let wide = tiles(st).iter().map(Rect::right).fold(0.0, f32::max);
     ui.out.lists.push((List::Windows, a.center(wide, a.h), a.h));
@@ -223,11 +224,11 @@ pub fn draw_list(ui: &mut Ui) {
         let place = t.cut_left(18.0).center(17.0, 17.0);
         match &icon {
             Some(i) => ui.p.image(i, place, 0.0),
-            None => ui.p.icon(g::APP, place, 16.0, c.dim),
+            None => ui.icon(Sign::App, place, 16.0, c.dim),
         }
         t.cut_left(7.0);
         if st.wins.pointed.as_ref() == Some(address) {
-            ui.icon_button(t.cut_right(24.0).center(24.0, 24.0), g::CLOSE, Act::Shut(address.clone()));
+            ui.icon_button(t.cut_right(24.0).center(24.0, 24.0), Sign::Close, Act::Shut(address.clone()));
         } else if i < 9 && st.wins_sought().is_empty() {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
         }

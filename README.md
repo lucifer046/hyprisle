@@ -23,13 +23,17 @@ For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in
 | | |
 |---|---|
 | **Springs, not slides.** Pills grow into panels, make room for each other, and can be interrupted at any moment. | **Your theme.** Colours come from your Omarchy theme and change with it. The blur is Hyprland's own. |
-| **Everything the bar had.** Workspaces, apps, tray, network, Bluetooth, sound, battery, weather, world clocks, updates. | **More than a bar.** Notifications, clipboard history, app menu and Alt+Tab with live windows. |
+| **Everything your bar had.** The same icons in the same order as on your Omarchy bar. A widget it does not know keeps an icon that opens its panel. | **More than a bar.** Notifications, clipboard history, app menu and Alt+Tab with live windows. |
 | **Quiet.** While nothing changes, nothing is drawn. | **Safe to try.** If it stops or crashes, everything of Omarchy comes back by itself. |
 
 <table>
 <tr>
 <td width="50%"><img src="docs/images/quick.png" alt="Quick settings"><br><sub><b>Quick settings</b></sub></td>
 <td width="50%"><img src="docs/images/agents.png" alt="Coding agents"><br><sub><b>Coding agents</b>: what is left of each subscription</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/battery.png" alt="Battery"><br><sub><b>Battery</b>: the last 24 hours, its health, and where charging stops</sub></td>
+<td><img src="docs/images/sound.png" alt="Sound"><br><sub><b>Sound</b> with a volume for each program</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/menu-search.png" alt="Menu and apps"><br><sub><b>Menu and apps</b>, searched together</sub></td>
@@ -71,8 +75,9 @@ cd hyprisle
 - A user service, `hyprisle.service`, and a menu entry, "Hyprisle Settings".
 - Four marked lines in `~/.config/omarchy/shell.toml` while it runs, so that Omarchy's panels open below the strip.
 - The setting for Omarchy's dock in `shell.json`, which is off while it runs and then goes back to what it was.
-- Three small plugins in `~/.config/omarchy/plugins`, switched on in `shell.json` while it runs. They hand the notifications,
-  the clipboard and the menu to Hyprisle. A copy of the file from before is in `~/.local/state/hyprisle`.
+- Four small plugins in `~/.config/omarchy/plugins`, switched on in `shell.json` while it runs. They hand the notifications,
+  the clipboard, the menu and changes of the volume and the brightness to Hyprisle. A display for these that you have made
+  yourself is off meanwhile, and on again afterwards. A copy of the file from before is in `~/.local/state/hyprisle`.
 
 To remove it and get the old bar back:
 
@@ -92,8 +97,8 @@ Your to-dos and settings stay, unless you add `--purge`.
 | Apps | what is open | goes to the window; the middle button closes it |
 | Processor, memory | how busy the computer is | graphics, disk, temperature, network |
 | Middle | notifications, volume, timer, music, next event, or the window in use | home panel: player, timer, to-dos, notifications, calendar |
-| Extras | tray, coding agents | that menu or panel |
-| Status | weather, network, sound, battery, time | weather, quick settings, home |
+| Extras | tray, coding agents, and every other widget of your Omarchy bar | that menu or panel |
+| Status | what your Omarchy bar shows, in its order: weather, network, Bluetooth, sound, display, battery, and the time | a panel for each, quick settings, home |
 
 | Shortcut | |
 |---|---|
@@ -107,7 +112,7 @@ From a terminal or your own shortcuts:
 
 ```
 hyprisle toggle          open the home panel, or close it
-hyprisle open quick      also: wifi, bluetooth, sound, weather, system, agents,
+hyprisle open quick      also: wifi, bluetooth, sound, display, battery, weather, system, agents,
                          notifications, clipboard, menu, windows, settings
 hyprisle timer 25        also: 1h 30m, 90s, stop, pause
 hyprisle set glass 0.5   change a setting
@@ -118,7 +123,17 @@ hyprisle update          look for a new version and install it
 ## Settings
 
 The gear in the quick settings opens them, and so does "Hyprisle Settings" among your apps. `Ctrl` + `F` finds a setting.
-Order the pills, change the glass, the font and the motion, or give single parts back to Omarchy.
+Order the pills and choose what is in them, change the glass, the colour, the font and the motion, or give single parts back to
+Omarchy.
+
+**Icons.** Five styles, under Appearance: line, solid, two-tone, live and badge. The battery can have one of its own.
+
+**Hiding.** While a window fills the screen the strip is away and the window has the space. A thin line shows where it is and fades
+out; touch the edge of the screen there and the strip comes back. Notifications and the volume still show. Under Strip you can choose
+never, any window, or always.
+
+**OLED screens.** The strip moves by a pixel or two every three minutes and gets dark after two minutes without you. While it is
+away, nothing of it is lit. Under Screen care there is black glass too, whose pixels are off.
 
 They are kept in `~/.config/hyprisle/config.toml`. The panel changes only the line in question, so your own notes stay.
 [config.example.toml](packaging/config.example.toml) explains all of them.
@@ -132,8 +147,10 @@ up, the one before comes back. In the settings you can choose to be told only, o
 ## Good to know
 
 - It is on one screen. With several, Hyprland chooses which.
-- New Wi-Fi passwords, pairing, and the volume of single programs open Omarchy's own panels.
-- Volume and brightness show twice, because Omarchy has its own display. Switch ours off under "Middle pill".
+- Arranging several displays, and whatever else is rare, opens Omarchy's own panels. Each of ours has a button for that.
+- An icon that a widget draws itself, such as a moving face, cannot be shown: Omarchy keeps its plugins apart. It gets a picture instead: its own `icon.svg` or `icon.png`, or yours in `~/.config/hyprisle/icons`.
+- Volume and brightness show in the middle pill, and Omarchy's own display only where that cannot be seen, as while the menu is
+  open. To have only Omarchy's, switch ours off under "Middle pill". Its other messages, as for the microphone, stay where they were.
 - Memory, with graphics memory counted: about 110 MB after the start, 130 MB in use, up to 220 MB with a large panel open.
 - It speaks the language of your desktop as far as it can; newer texts are still in English.
 

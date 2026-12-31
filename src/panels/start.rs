@@ -2,7 +2,8 @@
 //! turns it into a search.
 use crate::draw::color::Color;
 use crate::draw::paint::{Align, TextStyle};
-use crate::draw::ui::{g, Kind, List, Ui};
+use crate::draw::signs::Sign;
+use crate::draw::ui::{Kind, List, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::i18n::tr;
 use crate::logic::menu::{self, Item, Menu, Row};
@@ -298,10 +299,10 @@ pub fn draw(ui: &mut Ui) {
     f.cut_left(9.0);
     let title = s.menu.as_ref().map_or("", |m| m.title(&s.here));
     if ["root", ""].contains(&s.here.as_str()) {
-        ui.p.icon(g::SEARCH, sign, 17.0, c.dim);
+        ui.icon(Sign::Search, sign, 17.0, c.dim);
         ui.edit(f, Field::Start, tr("Search apps and settings"), 14.5);
     } else {
-        ui.icon_button(sign.center(30.0, 30.0), g::LEFT, Act::StartBack);
+        ui.icon_button(sign.center(30.0, 30.0), Sign::Left, Act::StartBack);
         ui.edit(f, Field::Start, &format!("{title}…"), 14.5);
     }
     let foot = a.cut_bottom(FOOT);
@@ -316,7 +317,7 @@ pub fn draw(ui: &mut Ui) {
     let tall = s.rows.len() as f32 * ROW;
     if !st.sought().is_empty() {
         let Some(id) = s.chosen().or(s.rows.first().map(|r| r.id.as_str())) else {
-            return ui.empty(a, g::SEARCH, tr("Nothing found"), st.sought());
+            return ui.empty(a, Sign::Search, tr("Nothing found"), st.sought());
         };
         let card = a.cut_right((a.w * 0.4).round());
         a.cut_right(12.0);
@@ -324,7 +325,7 @@ pub fn draw(ui: &mut Ui) {
         return closer(ui, id, card);
     }
     if s.rows.is_empty() && s.apps.is_empty() {
-        return if s.waits { ui.center("…", a, 18.0, 600, c.faint) } else { ui.empty(a, g::APP, tr("Nothing here"), "") };
+        return if s.waits { ui.center("…", a, 18.0, 600, c.faint) } else { ui.empty(a, Sign::App, tr("Nothing here"), "") };
     }
     if !s.rows.is_empty() {
         let mut list = a;
@@ -365,7 +366,7 @@ fn hints(ui: &mut Ui, r: Rect) {
 fn ask(ui: &mut Ui, a: Rect, id: &str) {
     let name = ui.st.start.item(id).map_or("", |i| i.label.as_str());
     let a = a.center(340.0, 150.0);
-    ui.empty(rect(a.x, a.y, a.w, 92.0), g::DELETE, tr("Uninstall this app?"), name);
+    ui.empty(rect(a.x, a.y, a.w, 92.0), Sign::Delete, tr("Uninstall this app?"), name);
     let b = rect(a.x, a.y + 108.0, a.w, 36.0).columns(2, 10.0);
     ui.button(b[0], None, tr("Keep"), Kind::Primary, Act::AppStays);
     ui.button(b[1], None, tr("Uninstall"), Kind::Normal, Act::AppAway(id.into()));
@@ -387,7 +388,7 @@ fn face(ui: &Ui, i: &Item, r: Rect, side: f32, col: Color) {
     }
     match i.icon.chars().next() {
         // What the fonts for signs have. Anything else is a letter, a flag, a face.
-        Some(s) if matches!(s as u32, 0xE000..=0xF8FF | 0xF0000..) => ui.p.icon(s, r, side * 0.68, col),
+        Some(s) if matches!(s as u32, 0xE000..=0xF8FF | 0xF0000..) => ui.sign(Sign::of(s), r, side * 0.72, col),
         Some(_) => ui.center(i.icon.trim(), r.inset(-8.0, 0.0), side * 0.6, 400, col),
         None => {}
     }
@@ -416,7 +417,7 @@ pub fn draw_list(ui: &mut Ui) {
         face(ui, i, r.cut_left(30.0), 26.0, if dim { c.faint } else { c.accent });
         r.cut_left(10.0);
         if opens(i) {
-            ui.p.icon(g::RIGHT, r.cut_right(18.0), 16.0, c.faint);
+            ui.icon(Sign::Right, r.cut_right(18.0), 16.0, c.faint);
         }
         if s.menu.as_ref().is_some_and(|m| m.marked(&row.id)) {
             ui.p.check(r.cut_right(20.0).center(18.0, 18.0), 2.0, if dim { c.faint } else { c.accent });
@@ -454,7 +455,7 @@ fn closer(ui: &mut Ui, id: &str, a: Rect) {
     let mut a = a.inset(14.0, 14.0);
     let mut row = a.cut_bottom(36.0);
     if i.kind == menu::Kind::App {
-        ui.icon_button(row.cut_right(36.0).center(34.0, 34.0), g::DELETE, Act::AppAway(id.into()));
+        ui.icon_button(row.cut_right(36.0).center(34.0, 34.0), Sign::Delete, Act::AppAway(id.into()));
         row.cut_right(6.0);
     }
     ui.button(row, None, tr("Open"), Kind::Primary, Act::Pick(id.into()));

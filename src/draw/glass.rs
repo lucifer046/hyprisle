@@ -96,6 +96,9 @@ impl Shadow {
         };
         Shadow { panel: image(REACH, CORNER), pill: image(NEAR.0, NEAR.1), scale }
     }
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
     /// Only around the shape: the glass lets things through, and would look dirty with it underneath.
     fn draw(&self, canvas: &Canvas, s: Shape) {
         let k = self.scale;

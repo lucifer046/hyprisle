@@ -283,7 +283,7 @@ const THEMES = {
 const COLOURS = ['--bg', '--deep', '--fg', '--accent', '--warm', '--sun'];
 let theme = 'gruvbox';
 const slug = title => title.toLowerCase().replace('é', 'e').replace(' ', '-');
-const pictures = () => $$('.stage img, .page img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
+const pictures = () => $$('.stage img, .page img, .tile-icons img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
 function wear(title) {
   theme = slug(title);
   COLOURS.forEach((v, i) => document.documentElement.style.setProperty(v, THEMES[title][i]));

@@ -30,6 +30,41 @@ pub struct Desk {
     pub cast: bool,
     /// The window in use covers all of the screen.
     pub full: bool,
+    /// What is on the screen of the strip: how much of it a window takes, and how many there are.
+    pub cover: Cover,
+    pub here: usize,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Cover {
+    #[default]
+    None,
+    /// A window has all the room that is left beside bars.
+    Filled,
+    /// Or all of the screen.
+    Full,
+}
+
+/// The screen the strip is on, by the name it has in Hyprland.
+static SCREEN: Mutex<String> = Mutex::new(String::new());
+pub fn on_screen(name: &str) {
+    *SCREEN.lock().unwrap_or_else(|e| e.into_inner()) = name.into();
+}
+fn around_us(clients: &Value, monitors: &Value, screen: &str) -> (Cover, usize) {
+    let all = || monitors.as_array().into_iter().flatten();
+    // Until it is known, it is the one that is worked on: there the strip appears.
+    let Some(m) = all().find(|m| m["name"] == screen).or_else(|| all().find(|m| m["focused"] == true)) else { return Default::default() };
+    let on = |c: &&Value| {
+        let w = &c["workspace"]["id"];
+        c["mapped"] != false && c["hidden"] != true && w.is_i64() && (*w == m["activeWorkspace"]["id"] || *w == m["specialWorkspace"]["id"])
+    };
+    clients.as_array().into_iter().flatten().filter(on).fold(Default::default(), |(cover, n), c| {
+        let takes = match c["fullscreen"].as_i64().unwrap_or(0) {
+            f if f & 2 != 0 => Cover::Full,
+            f if f & 1 != 0 => Cover::Filled,
+            _ => Cover::None,
+        };
+        (cover.max(takes), n + 1)
+    })
 }
 
 fn folder() -> Option<PathBuf> {
@@ -159,7 +194,9 @@ fn windows(clients: &Value) -> Vec<Window> {
 }
 fn look(cast: bool, last: &Desk) -> Option<Desk> {
     let get = |what: &str| ask(what).and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    let windows = windows(&get("j/clients")?);
+    let clients = get("j/clients")?;
+    let (cover, here) = around_us(&clients, &get("j/monitors").unwrap_or_default(), &SCREEN.lock().unwrap_or_else(|e| e.into_inner()));
+    let windows = windows(&clients);
     let active = get("j/activewindow").unwrap_or_default();
     // 1 is only as large as the bar allows.
     let covers = active["fullscreen"].as_i64().map(|f| f & 2 != 0);
@@ -168,7 +205,7 @@ fn look(cast: bool, last: &Desk) -> Option<Desk> {
     // While the keys are ours no window is in use, but it still covers the screen.
     let full = covers.unwrap_or(last.full && last.workspace == workspace && on["hasfullscreen"] == true);
     let active = active["address"].as_str().unwrap_or("").to_string();
-    Some(Desk { windows, workspace, active, keyboard: get("j/devices").and_then(|d| language(&d)), cast, full })
+    Some(Desk { windows, workspace, active, keyboard: get("j/devices").and_then(|d| language(&d)), cast, full, cover, here })
 }
 
 pub fn watch(post: Post) {
@@ -231,6 +268,20 @@ fn follow(post: &Post) -> Option<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn it_knows_what_is_on_its_screen() {
+        let screens = json!([
+            {"name": "eDP-1", "focused": false, "activeWorkspace": {"id": 1}, "specialWorkspace": {"id": 0}},
+            {"name": "DP-1", "focused": true, "activeWorkspace": {"id": 4}, "specialWorkspace": {"id": -98}},
+        ]);
+        let window = |workspace: i64, fullscreen: i64| json!({"mapped": true, "hidden": false, "workspace": {"id": workspace}, "fullscreen": fullscreen});
+        let of = |all: Vec<Value>, screen| around_us(&json!(all), &screens, screen);
+        assert_eq!(of(vec![window(1, 0), window(1, 1), window(4, 2)], "eDP-1"), (Cover::Filled, 2));
+        assert_eq!(of(vec![window(1, 0), window(1, 1), window(4, 2)], ""), (Cover::Full, 1), "where somebody works, until it is known");
+        assert_eq!(of(vec![window(2, 2), window(-98, 0)], "DP-1"), (Cover::None, 1), "another workspace does not count");
+        assert_eq!(of(vec![window(4, 3)], "DP-1").0, Cover::Full);
+        assert_eq!(around_us(&json!([window(1, 1)]), &Value::Null, "eDP-1"), Default::default());
+    }
     #[test]
     fn windows_come_in_an_order_that_stays() {
         let v = json!([

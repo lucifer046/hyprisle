@@ -2,95 +2,10 @@
 //! clicks and hovering go by, so nothing can disagree with the picture.
 use crate::draw::color::{Color, Palette};
 use crate::draw::paint::{Align, Fonts, Painter, TextStyle};
+use crate::draw::signs::{self, Set, Sign};
 use crate::draw::{rect, Rect};
+use crate::logic::edit::TextBox;
 use crate::state::{Act, Field, Slide, State};
-
-pub mod g {
-    //! Glyphs of the Material Design Icons in every Nerd Font.
-    pub const PLAY: char = '\u{F040A}';
-    pub const PAUSE: char = '\u{F03E4}';
-    pub const NEXT: char = '\u{F04AD}';
-    pub const PREV: char = '\u{F04AE}';
-    pub const CLOSE: char = '\u{F0156}';
-    pub const ADD: char = '\u{F0415}';
-    pub const LEFT: char = '\u{F0141}';
-    pub const RIGHT: char = '\u{F0142}';
-    pub const UP: char = '\u{F0143}';
-    pub const DOWN: char = '\u{F0140}';
-    pub const TIMER: char = '\u{F051B}';
-    pub const FOCUS: char = '\u{F04FE}';
-    pub const CALENDAR: char = '\u{F0B67}';
-    pub const BELL: char = '\u{F009C}';
-    pub const MUSIC: char = '\u{F0387}';
-    pub const TODO: char = '\u{F05E1}';
-    pub const SUN: char = '\u{F00E0}';
-    pub const MUTE: char = '\u{F075F}';
-    pub const VOLUME: [char; 3] = ['\u{F057F}', '\u{F0580}', '\u{F057E}'];
-    pub const CPU: char = '\u{F0EE0}';
-    pub const MEMORY: char = '\u{F035B}';
-    pub const GPU: char = '\u{F08AE}';
-    pub const DISK: char = '\u{F02CA}';
-    pub const HEAT: char = '\u{F050F}';
-    pub const NETWORK: char = '\u{F04E1}';
-    pub const WIFI: [char; 5] = ['\u{F092F}', '\u{F091F}', '\u{F0922}', '\u{F0925}', '\u{F0928}'];
-    pub const WIFI_OFF: char = '\u{F05AA}';
-    pub const WIRED: char = '\u{F0200}';
-    pub const BLUETOOTH: char = '\u{F00AF}';
-    pub const BLUETOOTH_OFF: char = '\u{F00B2}';
-    pub const BATTERY: [char; 11] = ['\u{F008E}', '\u{F007A}', '\u{F007B}', '\u{F007C}', '\u{F007D}', '\u{F007E}', '\u{F007F}', '\u{F0080}', '\u{F0081}', '\u{F0082}', '\u{F0079}'];
-    pub const CHARGING: char = '\u{F0084}';
-    pub const PLUGGED: char = '\u{F06A5}';
-    pub const MIC: char = '\u{F036C}';
-    pub const CAMERA: char = '\u{F0567}';
-    pub const CAST: char = '\u{F044A}';
-    pub const QUIET: char = '\u{F009B}';
-    pub const NIGHT: char = '\u{F0594}';
-    pub const AWAKE: char = '\u{F0176}';
-    pub const UPDATE: char = '\u{F06B0}';
-    pub const REMINDER: char = '\u{F0020}';
-    pub const UNLOCKED: char = '\u{F0FC6}';
-    pub const SHOT: char = '\u{F0E51}';
-    pub const PICKER: char = '\u{F020A}';
-    pub const THEME: char = '\u{F03D8}';
-    pub const LOCK: char = '\u{F033E}';
-    pub const SETTINGS: char = '\u{F0493}';
-    pub const POWER: char = '\u{F0425}';
-    pub const SPEAKER: char = '\u{F04C3}';
-    pub const HEADPHONES: char = '\u{F02CB}';
-    pub const MOUSE: char = '\u{F037D}';
-    pub const KEYBOARD: char = '\u{F030C}';
-    pub const PHONE: char = '\u{F011C}';
-    pub const SAVER: char = '\u{F032A}';
-    pub const BALANCED: char = '\u{F029A}';
-    pub const FAST: char = '\u{F04C5}';
-    pub const APP: char = '\u{F0614}';
-    pub const CLEAR: char = '\u{F039F}';
-    pub const RAIN: char = '\u{F058C}';
-    pub const SEARCH: char = '\u{F0349}';
-    pub const CLIPBOARD: char = '\u{F014C}';
-    pub const TEXT: char = '\u{F09AA}';
-    pub const LINK: char = '\u{F0337}';
-    pub const PICTURE: char = '\u{F0976}';
-    pub const FILE: char = '\u{F0224}';
-    pub const FILES: char = '\u{F0222}';
-    pub const COPY: char = '\u{F018F}';
-    pub const DELETE: char = '\u{F0A7A}';
-    pub const OPEN: char = '\u{F03CC}';
-    pub const GLOBE: char = '\u{F059F}';
-    pub const WINDOW: char = '\u{F05AF}';
-    pub const AGENT: char = '\u{F167A}';
-    pub const REFRESH: char = '\u{F0450}';
-    pub const TERMINAL: char = '\u{F018D}';
-    pub const MINUS: char = '\u{F0374}';
-    pub const DROP: char = '\u{F058C}';
-    pub const STRIP: char = '\u{F056C}';
-    pub const PILL: char = '\u{F0402}';
-    pub const SWAP: char = '\u{F04E1}';
-    pub const INFO: char = '\u{F02FD}';
-    pub const GIFT: char = '\u{F0E44}';
-    pub const STAR: char = '\u{F04CE}';
-    pub const STAR_OFF: char = '\u{F04D2}';
-}
 
 #[derive(Clone, Debug)]
 pub struct Spot {
@@ -136,6 +51,9 @@ pub enum List {
     Windows,
     Agents,
     Settings,
+    /// What there is to choose from for one of them, and what lies below that.
+    Choice,
+    Under,
 }
 
 /// Everything a view says besides what it paints.
@@ -156,6 +74,8 @@ pub struct Out {
     pub shots: Vec<Shot>,
     /// What the wheel does here, up and down.
     pub wheel: Option<(Act, Act)>,
+    /// What it does instead over a part of it.
+    pub wheels: Vec<(Rect, Act, Act)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -187,27 +107,36 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn right(&self, s: &str, r: Rect, size: f32, weight: u16, color: Color) {
         self.p.text(s, r, Self::style(size, weight, color, Align::Right));
     }
+    /// A sign as it is in the strip.
+    pub fn sign(&self, s: Sign, r: Rect, size: f32, col: Color) {
+        signs::draw(self.p, &self.c, self.st.cfg.signs(), s, r, size, col);
+    }
+    /// The same without anything round behind it, for buttons and for what has a form behind it already.
+    pub fn icon(&self, s: Sign, r: Rect, size: f32, col: Color) {
+        let set = self.st.cfg.signs();
+        signs::draw(self.p, &self.c, if set == Set::Badge { Set::Solid } else { set }, s, r, size, col);
+    }
     /// Make an area clickable.
     pub fn spot(&mut self, r: Rect, glow: Option<f32>, act: Act) -> &mut Spot {
         self.out.spots.push(Spot { r, act, glow, alt: None, middle: None });
         self.out.spots.last_mut().expect("the one that was just put there")
     }
-    pub fn icon_button(&mut self, r: Rect, glyph: char, act: Act) {
-        self.p.icon(glyph, r, 17.0_f32.min(r.h * 0.66), self.c.dim);
+    pub fn icon_button(&mut self, r: Rect, sign: Sign, act: Act) {
+        self.icon(sign, r, 17.0_f32.min(r.h * 0.66), self.c.dim);
         self.spot(r, Some(r.h / 2.0), act);
     }
-    pub fn button(&mut self, r: Rect, glyph: Option<char>, label: &str, kind: Kind, act: Act) {
+    pub fn button(&mut self, r: Rect, sign: Option<Sign>, label: &str, kind: Kind, act: Act) {
         let (bg, fg) = match kind {
             Kind::Primary => (self.c.accent, self.c.on_accent),
             Kind::Normal => (self.c.track, self.c.text),
         };
         let q = (r.h / 2.0).min(14.0);
         self.p.fill(r, q, bg);
-        match glyph {
-            Some(gl) => {
+        match sign {
+            Some(s) => {
                 let w = self.p.measure(label, 13.0, 600) + 23.0;
                 let mut row = r.center(w.min(r.w - 12.0), r.h);
-                self.p.icon(gl, row.cut_left(16.0), 16.0, fg);
+                self.icon(s, row.cut_left(16.0), 16.0, fg);
                 row.cut_left(6.0);
                 self.text(label, row, 13.0, 600, fg);
             }
@@ -219,7 +148,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let on = self.st.field == Some(f);
         self.p.fill(r, (r.h / 2.0).min(14.0), if on { self.c.raised } else { self.c.well });
         let mut a = r.inset(14.0, 0.0);
-        self.p.icon(g::ADD, a.cut_left(18.0), 17.0, self.c.dim);
+        self.icon(if f == Field::Secret { Sign::Lock } else { Sign::Add }, a.cut_left(18.0), 17.0, self.c.dim);
         a.cut_left(8.0);
         self.spot(r, None, Act::Field(f));
         // A plus adds what was typed, like Enter.
@@ -233,7 +162,12 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn edit(&mut self, a: Rect, f: Field, placeholder: &str, size: f32) {
         let on = self.st.field == Some(f);
         let empty = Default::default();
-        let t = self.st.drafts.get(&f).unwrap_or(&empty);
+        let hidden;
+        let mut t = self.st.drafts.get(&f).unwrap_or(&empty);
+        if f == Field::Secret {
+            hidden = TextBox { text: "•".repeat(t.len()), caret: t.caret, anchor: t.anchor, preedit: None };
+            t = &hidden;
+        }
         if t.text.is_empty() {
             self.text(placeholder, a, size, 400, self.c.faint);
         }
@@ -272,30 +206,58 @@ impl<'a, 'p> Ui<'a, 'p> {
             r.cut_left(12.0);
         }
     }
-    pub fn empty(&self, r: Rect, glyph: char, title: &str, sub: &str) {
+    pub fn empty(&self, r: Rect, sign: Sign, title: &str, sub: &str) {
         if r.h < 78.0 {
             return self.center(title, r, 13.0, 600, self.c.dim);
         }
         let a = r.center(r.w - 40.0, 78.0);
-        self.p.icon(glyph, rect(a.x, a.y, a.w, 26.0), 24.0, self.c.faint);
+        self.sign(sign, rect(a.x, a.y, a.w, 26.0), 24.0, self.c.faint);
         self.center(title, rect(a.x, a.y + 32.0, a.w, 20.0), 13.0, 600, self.c.dim);
         self.center(sub, rect(a.x, a.y + 52.0, a.w, 18.0), 12.0, 400, self.c.faint);
     }
     /// A wide slider that is filled up to its value.
-    pub fn slider(&mut self, r: Rect, v: f32, glyph: char, what: Slide, says: &str) {
+    pub fn slider(&mut self, r: Rect, v: f32, sign: Sign, what: Slide, says: &str) {
         let (c, q) = (self.c, r.h / 2.0);
         self.p.fill(r, q, c.track);
         let full = r.h + (r.w - r.h) * v.clamp(0.0, 1.0);
         self.p.clipped(rect(r.x, r.y, full, r.h), || self.p.fill(rect(r.x, r.y, full.max(r.h), r.h), q, c.accent));
-        self.p.icon(glyph, rect(r.x, r.y, r.h, r.h), 17.0, c.on_accent);
+        self.icon(sign, rect(r.x, r.y, r.h, r.h), 17.0, c.on_accent);
         let place = r.inset(14.0, 0.0);
         // The number keeps its contrast where the filled part ends below it.
         self.p.clipped(rect(r.x, r.y, full, r.h), || self.right(says, place, 12.5, 600, c.on_accent));
         self.p.clipped(rect(r.x + full, r.y, r.w - full, r.h), || self.right(says, place, 12.5, 600, c.text));
         self.spot(r, None, Act::Slide(what));
     }
+    /// One that is filled up to its value and says nothing itself.
+    pub fn thin_slider(&mut self, r: Rect, v: f32, what: Slide) {
+        let (c, q) = (self.c, r.h / 2.0);
+        self.p.fill(r, q, c.track);
+        self.p.fill(rect(r.x, r.y, r.h + (r.w - r.h) * v.clamp(0.0, 1.0), r.h), q, c.accent);
+        self.spot(r, None, Act::Slide(what));
+    }
+    /// A few to choose from, side by side: equal parts, unless one of the texts needs more. Then the others give of what they
+    /// have to spare.
+    pub fn segments(&mut self, r: Rect, items: &[(&str, bool, Act)]) {
+        let c = self.c;
+        self.p.fill(r, 12.0, c.well);
+        let mut left = r.inset(3.0, 3.0);
+        let need: Vec<f32> = items.iter().map(|i| self.p.measure(i.0, 12.5, 600) + 10.0).collect();
+        let n = items.len() as f32;
+        let even = (left.w - 3.0 * (n - 1.0)) / n;
+        let spare = even - need.iter().sum::<f32>() / n;
+        let fair = spare < 0.0 || need.iter().all(|w| *w <= even);
+        for ((label, on, act), need) in items.iter().zip(need) {
+            let cell = left.cut_left(if fair { even } else { need + spare });
+            left.cut_left(3.0);
+            if *on {
+                self.p.fill(cell, 9.5, c.raised);
+            }
+            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { c.text } else { c.dim });
+            self.spot(cell, Some(9.5), act.clone());
+        }
+    }
     pub fn toggle(&mut self, r: Rect, on: bool, act: Act) {
-        let b = r.center(40.0, 24.0);
+        let b = r.center(42.0, 24.0);
         self.p.fill(b, 12.0, if on { self.c.accent } else { self.c.track });
         let x = if on { b.right() - 12.0 } else { b.x + 12.0 };
         self.p.circle(x, b.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
@@ -332,18 +294,31 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
         let w = self.wide(s, size, weight).max(self.wide(like, size, weight));
         self.add(w, |ui, r| ui.text(s, r, size, weight, col));
     }
-    pub fn icon(&mut self, w: f32, glyph: char, size: f32, col: Color) {
-        self.add(w, |ui, r| ui.p.icon(glyph, r, size, col));
-    }
     /// A part that can be clicked as a whole, with a little room at its sides.
     pub fn chunk(&mut self, act: Act, alt: Option<Act>, draw: impl FnOnce(&mut Self)) {
+        self.wrap(9.0, act, alt, None, draw);
+    }
+    /// The same for one of several icons side by side.
+    pub fn part(&mut self, act: Act, alt: Option<Act>, middle: Option<Act>, draw: impl FnOnce(&mut Self)) {
+        self.wrap(5.0, act, alt, middle, draw);
+    }
+    /// What the wheel does over the part that was drawn last.
+    pub fn turns(&mut self, up: Act, down: Act) {
+        if let Some(ui) = &mut self.ui {
+            if let Some(r) = ui.out.spots.last().map(|s| s.r) {
+                ui.out.wheels.push((r, up, down));
+            }
+        }
+    }
+    fn wrap(&mut self, room: f32, act: Act, alt: Option<Act>, middle: Option<Act>, draw: impl FnOnce(&mut Self)) {
         let from = self.x;
-        self.gap(9.0);
+        self.gap(room);
         draw(self);
-        self.gap(9.0);
+        self.gap(room);
         let r = rect(from, 3.0, self.x - from, self.h - 6.0);
         if let Some(ui) = &mut self.ui {
-            ui.spot(r, Some(12.0), act).alt = alt;
+            let s = ui.spot(r, Some(12.0), act);
+            (s.alt, s.middle) = (alt, middle);
         }
     }
 }

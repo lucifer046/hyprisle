@@ -403,6 +403,18 @@ fn current() -> &'static Locale {
 pub fn set_language(code: &str) {
     speak(LOCALES.iter().position(|l| l.code == code).unwrap_or(SOURCE));
 }
+/// The one somebody has chosen, or that of the desktop.
+pub fn choose(code: &str) {
+    if LOCALES.iter().any(|l| l.code == code) {
+        return set_language(code);
+    }
+    let name = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|v| std::env::var(v).ok().filter(|v| !v.is_empty())).unwrap_or_default();
+    set_language(detect(&name));
+}
+/// All of them, each by the name it has for itself.
+pub fn languages() -> Vec<(&'static str, &'static str)> {
+    LOCALES.iter().map(|l| (l.code, l.head().name)).collect()
+}
 /// Which of the languages the system means by a name such as `pl-PL`.
 fn place(name: &str) -> Option<usize> {
     let name = name.to_ascii_lowercase().replace('_', "-");

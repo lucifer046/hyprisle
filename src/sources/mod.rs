@@ -7,6 +7,7 @@ pub mod clips;
 pub mod desk;
 pub mod devices;
 pub mod dock;
+pub mod facts;
 pub mod media;
 pub mod menu;
 pub mod notes;
@@ -42,6 +43,8 @@ pub enum Msg {
     Note(notes::Told),
     Clips(clips::Told),
     Menu(menu::Told),
+    /// Whether Omarchy asks us before it shows the volume or the brightness.
+    LevelsOurs(bool),
     /// The class of a window, and what program that is.
     App(String, apps::App),
     Net(devices::Net),
@@ -55,7 +58,10 @@ pub enum Msg {
     Update(update::Told),
     Cities(Vec<(String, i64)>),
     Switches(omarchy::Switches),
-    Extras(Vec<omarchy::Extra>),
+    Bar(omarchy::Bar),
+    Fact(facts::Fact),
+    /// Devices that could be paired.
+    Near(Vec<devices::Device>),
     Tray(Vec<tray::Item>),
     TrayMenu(String, Vec<tray::Line>),
     Levels([f32; BANDS]),

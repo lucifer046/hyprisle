@@ -1,6 +1,7 @@
 //! The panel of the coding agents: how much they were used, and how much is left of each subscription.
 use crate::draw::color::{Color, Palette};
-use crate::draw::ui::{g, Kind, List, Ui};
+use crate::draw::signs::Sign;
+use crate::draw::ui::{Kind, List, Ui};
 use crate::draw::{rect, Rect};
 use crate::logic::i18n::{percent, span, tr, weekday_short};
 use crate::sources::agents::{Agent, Limit, Money};
@@ -80,30 +81,30 @@ pub fn draw(ui: &mut Ui) {
     let mut h = a.cut_top(HEAD);
     a.cut_top(10.0);
     let again = h.cut_right(32.0).center(32.0, 32.0);
-    ui.p.icon(g::REFRESH, again, 17.0, if st.agents.busy { c.accent } else { c.dim });
+    ui.icon(Sign::Refresh, again, 17.0, if st.agents.busy { c.accent } else { c.dim });
     ui.spot(again, Some(16.0), Act::AgentsFresh);
     ui.text(tr("Agents"), h.inset(4.0, 0.0), 15.0, 600, c.text);
     let mut foot = a.cut_bottom(FOOT);
     a.cut_bottom(12.0);
     let add = foot.cut_left((foot.w - GAP) / 2.0);
     foot.cut_left(GAP);
-    ui.button(add, Some(g::ADD), tr("Add or manage"), Kind::Normal, Act::OmarchyPanel("agents".into()));
+    ui.button(add, Some(Sign::Add), tr("Add or manage"), Kind::Normal, Act::OmarchyPanel("agents".into()));
     let chosen = st.agents.list.iter().position(|a| a.chosen(&st.agents.chosen));
     match chosen {
         Some(i) => {
             let label = tr("Start {}").replace("{}", &st.agents.list[i].name);
             // The name of an account can be long.
             let label = if ui.p.measure(&label, 13.0, 600) > foot.w - 44.0 { tr("Start").to_string() } else { label };
-            ui.button(foot, Some(g::TERMINAL), &label, Kind::Primary, Act::Agent(i));
+            ui.button(foot, Some(Sign::Terminal), &label, Kind::Primary, Act::Agent(i));
         }
-        None => ui.button(foot, Some(g::TERMINAL), tr("Start an agent"), Kind::Primary, Act::Run(PICK)),
+        None => ui.button(foot, Some(Sign::Terminal), tr("Start an agent"), Kind::Primary, Act::Run(PICK)),
     }
     if week(st) > 0 {
         hero(ui, a.cut_top(HERO));
         a.cut_top(12.0);
     }
     if st.agents.list.is_empty() {
-        return ui.empty(a, g::AGENT, tr("No subscriptions yet"), tr("Add one to see its limits here"));
+        return ui.empty(a, Sign::Agents, tr("No subscriptions yet"), tr("Add one to see its limits here"));
     }
     ui.out.lists.push((List::Agents, a, list_height(st)));
 }
@@ -165,16 +166,16 @@ fn line(ui: &mut Ui, r: Rect, i: usize, a: &Agent) {
     let face = top.cut_left(26.0).center(24.0, 24.0);
     match &a.logo {
         Some(l) => ui.p.image(l, face, 0.0),
-        None => ui.p.icon(g::AGENT, face, 20.0, c.text),
+        None => ui.icon(Sign::Agents, face, 20.0, c.text),
     }
     top.cut_left(11.0);
     if a.start().is_some() {
-        ui.icon_button(top.cut_right(30.0).center(30.0, 30.0), g::TERMINAL, Act::Agent(i));
+        ui.icon_button(top.cut_right(30.0).center(30.0, 30.0), Sign::Terminal, Act::Agent(i));
     }
     if a.choice().is_some() {
         let on = a.chosen(&st.agents.chosen);
         let b = top.cut_right(30.0).center(30.0, 30.0);
-        ui.p.icon(if on { g::STAR } else { g::STAR_OFF }, b, 17.0, if on { c.accent } else { c.faint });
+        ui.icon(if on { Sign::Star } else { Sign::StarOff }, b, 17.0, if on { c.accent } else { c.faint });
         ui.spot(b, Some(15.0), if on { Act::None } else { Act::AgentChoose(i) });
     }
     top.cut_right(4.0);
