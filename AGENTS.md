@@ -12,7 +12,8 @@ Hyprland only. Read this first; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has
 | Lint, must be silent | `cargo clippy --all-targets` |
 | Format | `cargo fmt` |
 | See every view without a desktop | `cargo run --profile fast -- --render out` |
-| Install on this computer | `./install.sh` |
+| Install on this computer | `./install.sh` builds it; `./install.sh --download` takes the release |
+| Draw all pictures again | `packaging/pictures.sh` |
 | Look at the one that runs | `hyprisle status`, `journalctl --user -u hyprisle` |
 
 Before you say that something is done: test, lint, format, and look at the pictures of the views you changed.
@@ -72,7 +73,11 @@ A click or a key becomes an `Act` → `State::act` returns `Effect`s → `App::c
 text that is no longer used leaves all of these files.
 
 **The website:** `python3 -m http.server -d website`, then look at it wide, at 375 pixels, and in the light theme. It loads nothing
-from other servers except the number of the newest release. A push to `main` that touches `website/` publishes it.
+from other servers except the number of the newest release. Its colours are those of Omarchy's themes, and its springs those of
+`draw/motion.rs`. A push to `main` that touches `website/` or `install.sh` publishes both.
+
+**The installer:** `install.sh` runs from a pipe (`curl … | bash`), alone, and in the repository. Try all three with another
+`HOME`, `--no-start` and a stub for `systemctl` in `PATH`. It must change nothing if a download is damaged or breaks off.
 
 **A release:** a section in `CHANGELOG.md`, then `packaging/release.sh X.Y.Z`. After a change of libraries, renew
 `docs/licenses/THIRD-PARTY.txt`.

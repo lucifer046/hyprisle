@@ -8,9 +8,9 @@
 
 For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in Rust, drawn on the graphics chip.
 
-[![Release](https://img.shields.io/github/v/release/lucifer046/hyprisle?color=7fbbb3&label=release)](https://github.com/lucifer046/hyprisle/releases/latest)
+[![Release](https://img.shields.io/github/v/release/lucifer046/hyprisle?color=7d82d9&label=release)](https://github.com/lucifer046/hyprisle/releases/latest)
 [![Checks](https://img.shields.io/github/actions/workflow/status/lucifer046/hyprisle/ci.yml?branch=main&label=checks)](https://github.com/lucifer046/hyprisle/actions/workflows/ci.yml)
-[![Licence](https://img.shields.io/badge/licence-GPL--3.0-a7c080)](LICENSE)
+[![Licence](https://img.shields.io/badge/licence-GPL--3.0-eb8b54)](LICENSE)
 
 **[Website](https://lucifer046.github.io/hyprisle/)** · [Install](#install) · [Features](#features) · [Use](#use) · [Settings](#settings) · [Updates](#updates) · [Privacy](#privacy) · [Contribute](#contribute)
 
@@ -44,7 +44,18 @@ For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in
 
 ## Install
 
-You need Omarchy 4 with Hyprland on x86_64. (It should build on ARM too, but nobody has tried it yet.)
+You need Omarchy 4 with Hyprland on x86_64. (On ARM you would have to build it, and nobody has tried that yet.)
+
+```bash
+curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash
+```
+
+This downloads the newest version, compares it with GitHub's checksum, puts it in `~/.local/bin`, and starts it now and at every
+login. It asks before it installs missing packages. The Omarchy bar is only hidden, never removed. You can
+[read the script](install.sh) first.
+
+<details>
+<summary>Build it yourself instead</summary>
 
 ```bash
 git clone https://github.com/lucifer046/hyprisle.git
@@ -52,8 +63,7 @@ cd hyprisle
 ./install.sh
 ```
 
-This builds Hyprisle, puts it in `~/.local/bin`, and starts it now and at every login. It asks before it installs missing
-packages. The Omarchy bar is only hidden, never removed.
+</details>
 
 <details>
 <summary>What it changes, and how to remove it</summary>
@@ -66,7 +76,7 @@ packages. The Omarchy bar is only hidden, never removed.
 To remove it and get the old bar back:
 
 ```bash
-packaging/uninstall.sh
+curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash -s -- --uninstall
 ```
 
 Your to-dos and settings stay, unless you add `--purge`.

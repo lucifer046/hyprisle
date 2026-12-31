@@ -281,8 +281,10 @@ pub fn all(dir: &Path, cfg: &Config) -> std::io::Result<()> {
         let h = s.targets().iter().map(|t| t.rect.bottom()).fold(0.0, f32::max) + 44.0;
         let mut to = surfaces::raster_n32_premul(((W * 2.0) as i32, (h * 2.0) as i32)).ok_or_else(|| std::io::Error::other("no memory"))?;
         let c = to.canvas();
-        // Something like a wallpaper, to judge the glass by.
-        c.draw_rect(Rect::from_wh(W * 2.0, h * 2.0), &crate::draw::paint::gradient(&[(0.0, rgb(0x5d7f78)), (0.5, rgb(0xa8a07c)), (1.0, rgb(0x3c4b55))], (0.0, 0.0), (W * 2.0, h * 2.0)));
+        // Something like a wallpaper that goes with the theme, to judge the glass by.
+        let p = &s.st.pal;
+        let sky = [(0.0, p.solid.mix(p.accent, 0.28)), (0.6, p.solid.mix(p.accent, 0.58)), (1.0, p.solid.mix(p.accent, 0.5).mix(p.warn.mix(p.bad, 0.5), 0.6))];
+        c.draw_rect(Rect::from_wh(W * 2.0, h * 2.0), &crate::draw::paint::gradient(&sky, (0.0, 0.0), (0.0, h * 2.0)));
         c.scale((2.0, 2.0));
         s.draw(c, now);
         let png = to.image_snapshot().encode(None, EncodedImageFormat::PNG, None).ok_or_else(|| std::io::Error::other("cannot write PNG"))?;
