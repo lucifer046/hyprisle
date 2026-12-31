@@ -51,7 +51,7 @@ curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash
 ```
 
 This downloads the newest version, compares it with GitHub's checksum, puts it in `~/.local/bin`, and starts it now and at every
-login. It asks before it installs missing packages. The Omarchy bar is only hidden, never removed. You can
+login. It asks before it installs missing packages. The Omarchy bar and dock are only hidden, never removed. You can
 [read the script](install.sh) first.
 
 <details>
@@ -70,6 +70,7 @@ cd hyprisle
 
 - A user service, `hyprisle.service`, and a menu entry, "Hyprisle Settings".
 - Four marked lines in `~/.config/omarchy/shell.toml` while it runs, so that Omarchy's panels open below the strip.
+- The setting for Omarchy's dock in `shell.json`, which is off while it runs and then goes back to what it was.
 - Three small plugins in `~/.config/omarchy/plugins`, switched on in `shell.json` while it runs. They hand the notifications,
   the clipboard and the menu to Hyprisle. A copy of the file from before is in `~/.local/state/hyprisle`.
 
@@ -99,6 +100,7 @@ Your to-dos and settings stay, unless you add `--purge`.
 | `Super` + `Space` | menu and apps |
 | `Super` + `Ctrl` + `V` | clipboard: `Enter` pastes, `Shift` + `Enter` copies, `Del` deletes |
 | `Alt` + `Tab` | windows: type to filter, a number to jump, `Esc` to stay |
+| `Super` + `M` | minimizes the window; a click on its program brings it back |
 | `Super` + `,` | does what the newest notification offers |
 
 From a terminal or your own shortcuts:

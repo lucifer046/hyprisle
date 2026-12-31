@@ -361,6 +361,11 @@ pub fn share(post: Post) -> Sender<(&'static str, bool, i32)> {
             match (what, ours) {
                 ("replace_bar", true) => hide_bar(high),
                 ("replace_bar", false) => show_bar(),
+                ("replace_dock", true) => super::dock::hide(),
+                ("replace_dock", false) => {
+                    super::dock::show();
+                    super::dock::shown();
+                }
                 ("switcher", true) => super::alttab::take(&post),
                 ("switcher", false) => {
                     super::alttab::give_back();

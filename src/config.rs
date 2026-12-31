@@ -25,6 +25,8 @@ pub struct Config {
     pub order: Vec<String>,
     /// Hide the bar of Omarchy while Hyprisle runs. It comes back when Hyprisle ends, however it ends.
     pub replace_bar: bool,
+    /// Switch the dock of Omarchy off while Hyprisle runs. It comes back in the same way.
+    pub replace_dock: bool,
     /// Show the notifications, instead of Omarchy.
     pub notifications: bool,
     /// Open what was copied here, instead of the window of Omarchy.
@@ -68,6 +70,7 @@ impl Default for Config {
             week_starts: "monday".into(),
             order: ["start", "apps", "cpu", "memory", "pill", "extras", "status"].map(String::from).into(),
             replace_bar: true,
+            replace_dock: true,
             notifications: true,
             clipboard: true,
             menu: true,
@@ -124,7 +127,7 @@ impl Config {
 }
 
 /// All settings by their names.
-pub const KEYS: [&str; 25] = [
+pub const KEYS: [&str; 26] = [
     "style",
     "speed",
     "animations",
@@ -134,6 +137,7 @@ pub const KEYS: [&str; 25] = [
     "week_starts",
     "order",
     "replace_bar",
+    "replace_dock",
     "notifications",
     "clipboard",
     "menu",

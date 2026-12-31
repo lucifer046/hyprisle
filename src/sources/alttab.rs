@@ -87,11 +87,12 @@ fn one(b: &Value) -> Who {
 fn now(with: &[i64]) -> Option<Who> {
     Some(whose(&serde_json::from_str(&ask("j/binds")?).ok()?, with))
 }
-fn run(code: &str) -> bool {
+/// Have Hyprland run this. `what` is for the log.
+pub fn run(what: &str, code: &str) -> bool {
     match ask(&format!("eval {code}")) {
         Some(r) if r.trim() == "ok" => true,
         r => {
-            eprintln!("hyprisle: Alt+Tab: {}", r.unwrap_or_else(|| "Hyprland does not answer".into()).trim());
+            eprintln!("hyprisle: {what}: {}", r.unwrap_or_else(|| "Hyprland does not answer".into()).trim());
             false
         }
     }
@@ -101,7 +102,7 @@ fn run(code: &str) -> bool {
 pub fn take(post: &Post) {
     let who = match now(&[ALT, ALT | SHIFT]) {
         // Also if they are ours already: that may be an earlier Hyprisle.
-        Some(Who::Omarchy | Who::Hyprisle) if run(&ours(std::process::id())) => Who::Hyprisle,
+        Some(Who::Omarchy | Who::Hyprisle) if run("Alt+Tab", &ours(std::process::id())) => Who::Hyprisle,
         Some(Who::Own) => Who::Own,
         _ => Who::Omarchy,
     };
@@ -111,7 +112,7 @@ pub fn give_back() {
     // Each on its own: somebody may have taken one of them for something else in the meantime.
     for (with, code) in OMARCHY {
         if now(&[with]) == Some(Who::Hyprisle) {
-            run(code);
+            run("Alt+Tab", code);
         }
     }
 }

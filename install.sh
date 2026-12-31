@@ -4,7 +4,7 @@
 #   curl -fsSL https://lucifer046.github.io/hyprisle/install.sh | bash
 #
 # That takes the finished program from the newest release. Run from a copy of the repository, it builds the program
-# instead. While Hyprisle runs, the bar of Omarchy is hidden and its notifications, clipboard history and menu open
+# instead. While Hyprisle runs, the bar and the dock of Omarchy are hidden and its notifications, clipboard history and menu open
 # in Hyprisle.
 set -euo pipefail
 
@@ -112,7 +112,7 @@ put_in_place() {
   for _ in {1..20}; do
     if "$bin/hyprisle" status >/dev/null 2>&1; then
       say "Hyprisle runs in place of the Omarchy bar, and will start by itself when you log in."
-      say "The old bar, notifications, clipboard, menu and Alt+Tab come back when it stops: systemctl --user stop hyprisle"
+      say "The old bar, dock, notifications, clipboard, menu and Alt+Tab come back when it stops: systemctl --user stop hyprisle"
       say "Click a pill to open it. The settings are among your apps, as Hyprisle Settings."
       [[ :$PATH: == *":$bin:"* ]] || say "$bin is not in your PATH, so the command is $bin/hyprisle"
       return

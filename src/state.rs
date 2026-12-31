@@ -801,6 +801,9 @@ impl State {
                 all.sort_by_key(|w| w.recent);
                 // Somebody who is there already wants the next one: the one that was used longest ago.
                 let to = if all.first().is_some_and(|w| w.address == self.desk.active) { all.last() } else { all.first() };
+                if let Some(w) = to.filter(|w| w.minimized) {
+                    return vec![Effect::Focus(w.address.clone(), true)];
+                }
                 to.map(|w| Effect::Desk(format!("hl.dsp.focus({{ window = \"address:{}\" }})", w.address), format!("focuswindow address:{}", w.address))).into_iter().collect()
             }
             Act::CloseWindow(class) => {
@@ -1066,6 +1069,8 @@ pub mod tests {
         assert!(matches!(goes(st.act(Act::Window("web".into()))), Some(Effect::Desk(new, _)) if new.contains("0x2")));
         assert!(matches!(goes(st.act(Act::Window("foot".into()))), Some(Effect::Desk(new, _)) if new.contains("0x3")), "it is there already");
         assert_eq!(st.act(Act::Window("gone".into())), []);
+        st.desk.windows[1].minimized = true;
+        assert_eq!(st.act(Act::Window("web".into())), [Effect::Focus("0x2".into(), true)], "back to the workspace in front");
     }
     #[test]
     fn one_panel_at_a_time() {

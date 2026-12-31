@@ -6,6 +6,7 @@ pub mod brightness;
 pub mod clips;
 pub mod desk;
 pub mod devices;
+pub mod dock;
 pub mod media;
 pub mod menu;
 pub mod notes;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Removes Hyprisle again and gives the bar, the notifications, the clipboard, the menu and Alt+Tab back to Omarchy. Settings, to-dos and events stay, unless --purge is given.
+# Removes Hyprisle again and gives the bar, the dock, the notifications, the clipboard, the menu and Alt+Tab back to Omarchy. Settings, to-dos and events stay, unless --purge is given.
 set -euo pipefail
 
 purge=0

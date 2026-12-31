@@ -509,6 +509,7 @@ fn omarchy(l: &mut Rows) {
     let cfg = &l.st().cfg;
     l.section(tr("What Hyprisle does while it runs"));
     l.toggle("replace_bar", tr("Bar"), tr("Hides the bar of Omarchy"), cfg.replace_bar);
+    l.toggle("replace_dock", tr("Dock"), tr("Switches the dock of Omarchy off"), cfg.replace_dock);
     l.toggle("notifications", tr("Notifications"), tr("They grow out of the middle pill"), cfg.notifications);
     l.toggle("clipboard", tr("Clipboard"), tr("Opens with Super + Ctrl + V"), cfg.clipboard);
     l.toggle("menu", tr("Menu and apps"), tr("Opens with Super + Space"), cfg.menu);

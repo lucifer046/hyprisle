@@ -21,6 +21,8 @@ week_starts = "monday"
 order = ["start", "apps", "cpu", "memory", "pill", "extras", "status"]
 # Hide Omarchy's bar while Hyprisle runs. It comes back when Hyprisle ends, also after a crash.
 replace_bar = true
+# Switch Omarchy's dock off while Hyprisle runs. It comes back as it was. Super+M still minimizes: a click on the program brings it back.
+replace_dock = true
 # Show notifications in the middle pill while Hyprisle runs, and keep them for a day. false: Omarchy shows them.
 notifications = true
 # Open the clipboard history in the middle pill. false: Omarchy opens its own window.

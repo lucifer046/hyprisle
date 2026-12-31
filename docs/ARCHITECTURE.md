@@ -51,6 +51,11 @@ again. If our strip was there first, as after a login, Hyprland then puts the ba
 So its height is set before it is hidden, and `keep_hidden` looks where it is for eight seconds after the shell has started or its
 settings have changed, and hides it once more if it can be seen.
 
+The dock is switched off with Omarchy's own setting (`dock.rs`), after a file notes how it was. All settings of the shell are in one
+file, and the shell writes down what it knows. So the dock is switched off once more after the plugins are on, comes back before
+they go, and is looked at again after that. Omarchy refuses to minimize without its dock, so Super+M is exchanged in the running
+Hyprland like Alt+Tab. The button for it in a title bar still goes to Omarchy and does nothing while the dock is off.
+
 Three plugins in `sources/plugins` run inside of the Omarchy shell. Each counts as a copy of one of Omarchy's own, so the shell
 switches one off when the other is on, while everything runs.
 

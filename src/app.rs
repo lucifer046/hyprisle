@@ -13,7 +13,7 @@ use crate::panels::settings::{Page, Stage};
 use crate::scene::{self, Scene, BANDS};
 use crate::sources::notes::{self, Told};
 use crate::sources::{self, Msg, Post};
-use crate::sources::{agents, alttab, clips, devices, menu, omarchy, run, tray, update};
+use crate::sources::{agents, alttab, clips, devices, dock, menu, omarchy, run, tray, update};
 use crate::state::{Act, Cmd, Effect, Isle, Level, Panel, Pill, State, Timer};
 use smithay_client_toolkit::background_effect::{BackgroundEffectHandler, BackgroundEffectState};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData, Region};
@@ -344,8 +344,10 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
         return Ok(End::Again(app.scene.st.update.wanted.then_some("settings")));
     }
     alttab::give_back();
+    dock::show();
     omarchy::give_back();
     omarchy::show_bar();
+    dock::shown();
     let _ = std::fs::remove_file(crate::config::socket());
     app.done.unwrap_or(Ok(())).map(|_| End::Quit)
 }
@@ -428,9 +430,10 @@ impl App {
             }
             "fahrenheit" => drop(self.hands.weather.send(cfg.fahrenheit)),
             "updates" => drop(self.hands.update.send(update::Ask::Watch(cfg.updates != "off"))),
-            "replace_bar" | "notifications" | "clipboard" | "menu" | "switcher" => {
+            "replace_bar" | "replace_dock" | "notifications" | "clipboard" | "menu" | "switcher" => {
                 let on = match key {
                     "replace_bar" => cfg.replace_bar,
+                    "replace_dock" => cfg.replace_dock,
                     "notifications" => cfg.notifications,
                     "clipboard" => cfg.clipboard,
                     "menu" => cfg.menu,
@@ -608,6 +611,9 @@ impl App {
                 if st.cfg.switcher {
                     let post = self.post.clone();
                     sources::thread("alt+tab", move || alttab::take(&post));
+                }
+                if st.cfg.replace_dock {
+                    sources::thread("dock", dock::take_key);
                 }
                 return;
             }
@@ -1043,17 +1049,24 @@ impl App {
             // Only now that there is something in its place.
             let cfg = &self.scene.st.cfg;
             let (high, bar, notes, clips, menu) = (cfg.margin + crate::panels::views::PILL_H as i32, cfg.replace_bar, cfg.notifications, cfg.clipboard, cfg.menu);
-            let tab = cfg.switcher;
+            let (tab, no_dock) = (cfg.switcher, cfg.replace_dock);
             let post = self.post.clone();
             sources::thread("bar", move || {
                 if bar {
                     omarchy::hide_bar(high);
+                }
+                if no_dock {
+                    dock::hide();
                 }
                 if notes || clips || menu {
                     omarchy::take(notes, clips, menu, &post);
                 }
                 if tab {
                     alttab::take(&post);
+                }
+                if no_dock {
+                    // After a login the shell may have started with its settings from before, and written them down again.
+                    dock::hide();
                 }
             });
         }

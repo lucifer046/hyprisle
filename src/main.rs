@@ -26,7 +26,7 @@ Hyprisle
   hyprisle set glass 0.5   change a setting, by its name in the file
   hyprisle update          look for a new version and put it in place
   hyprisle quit
-  hyprisle bar-back        give the bar, notifications, clipboard, menu and Alt+Tab back to Omarchy
+  hyprisle bar-back        give the bar, dock, notifications, clipboard, menu and Alt+Tab back to Omarchy
   hyprisle --render DIR    draw every view to a picture
   hyprisle --version
 
@@ -62,8 +62,10 @@ fn main() -> ExitCode {
         // systemd runs this whenever Hyprisle has ended, also after a crash.
         ["bar-back"] => {
             sources::alttab::give_back();
+            sources::dock::show();
             sources::omarchy::give_back();
             sources::omarchy::show_bar();
+            sources::dock::shown();
             return ExitCode::SUCCESS;
         }
         ["--render", dir] => return done(render::all(dir.as_ref(), &cfg).map_err(Into::into)),

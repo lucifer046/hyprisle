@@ -2,6 +2,12 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.0
+
+- The dock of Omarchy is off while Hyprisle runs, and comes back as it was when it ends. To keep it: Settings, In place of Omarchy, Dock
+- Super + M still minimizes a window, and a click on its program brings it back
+- Pinned programs and the minimize button in title bars need the dock; Super + Space finds all programs
+
 ## 0.1.1
 
 - The bar of Omarchy no longer comes back on top of the strip after a login, a restart of its shell or a change of the text size
