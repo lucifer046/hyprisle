@@ -6,6 +6,9 @@
 # That takes the finished program from the newest release. Run from a copy of the repository, it builds the program
 # instead. While Hyprisle runs, the bar and the dock of Omarchy are hidden and its notifications, clipboard history and menu open
 # in Hyprisle.
+#
+# Whatever is missing on this computer is installed with pacman. The only thing it may ask for is your password, and it never
+# waits for anything without an end: it either goes on or says what to do.
 set -euo pipefail
 
 REPO=${HYPRISLE_REPO:-lucifer046/hyprisle}
@@ -17,7 +20,7 @@ usage() {
 Usage: install.sh [--yes] [--no-start] [--download]
        install.sh --uninstall [--purge]
 
-  --yes        do not ask before installing missing packages
+  --yes        nothing is asked any more; this is still here for older instructions
   --no-start   install only, do not start it and do not start it at login
   --download   take the finished program, even in a copy of the repository
   --uninstall  remove Hyprisle and give the bar back to Omarchy
@@ -28,15 +31,25 @@ TEXT
 }
 say() { printf '\033[1;36m::\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31mxx\033[0m %s\n' "$*" >&2; exit 1; }
-fetch() { curl -fsSL --proto '=https' --retry 2 --connect-timeout 15 "$@"; }
+# Gives up on a connection that has gone to sleep.
+fetch() { curl -fsSL --proto '=https' --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 15 --speed-limit 1000 --speed-time 20 --max-time 600 "$@"; }
 
-# What the release says about the program: its version, its address and its checksum.
+# What the release says about the program: its version and its checksum.
 newest() {
-  local about
-  about=$(fetch "https://api.github.com/repos/$REPO/releases/latest") || fail "GitHub did not say which version is the newest. Try again in a few minutes."
-  tag=$(sed -n 's/^  "tag_name": "\(v[0-9A-Za-z.-]*\)".*/\1/p' <<<"$about")
-  sum=$(awk -F'"' '/^      "name":/ {on = ($4 == "hyprisle-x86_64")} on && /^      "digest":/ {sub("sha256:", "", $4); print $4; exit}' <<<"$about")
-  [[ -n $tag && $sum =~ ^[0-9a-f]{64}$ ]] || fail "The newest release has no program for this computer."
+  local about to
+  tag='' sum=''
+  if about=$(fetch --max-time 30 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null); then
+    tag=$(sed -n 's/^  "tag_name": "\(v[0-9A-Za-z.-]*\)".*/\1/p' <<<"$about")
+    sum=$(awk -F'"' '/^      "name":/ {on = ($4 == "hyprisle-x86_64")} on && /^      "digest":/ {sub("sha256:", "", $4); print $4; exit}' <<<"$about")
+  fi
+  if [[ -z $tag || ! $sum =~ ^[0-9a-f]{64}$ ]]; then
+    # GitHub answers only so many questions an hour for each address. Its pages can still be read.
+    to=$(fetch --max-time 30 -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || fail "GitHub cannot be reached. Is this computer online? Hyprisle was not installed."
+    tag=${to##*/}
+    [[ $tag =~ ^v[0-9A-Za-z.-]+$ ]] || fail "There is no release to install yet."
+    sum=$(fetch --max-time 30 "https://github.com/$REPO/releases/download/$tag/hyprisle-x86_64.sha256" 2>/dev/null | cut -c1-64) || true
+  fi
+  [[ $sum =~ ^[0-9a-f]{64}$ ]] || fail "GitHub did not say what the checksum of the newest version is. Try again in an hour. Hyprisle was not installed."
 }
 
 # Puts the finished program and the files around it into $root, laid out as in the repository.
@@ -47,10 +60,10 @@ download() {
   mkdir -p "$root/packaging"
   local f
   for f in hyprisle.desktop hyprisle.svg hyprisle.service config.example.toml; do
-    fetch -o "$root/packaging/$f" "https://raw.githubusercontent.com/$REPO/$tag/packaging/$f" || fail "The download stopped. Nothing was changed."
+    fetch -o "$root/packaging/$f" "https://raw.githubusercontent.com/$REPO/$tag/packaging/$f" || fail "The download stopped. Hyprisle was not installed."
   done
-  fetch -o "$root/hyprisle" "https://github.com/$REPO/releases/download/$tag/hyprisle-x86_64" || fail "The download stopped. Nothing was changed."
-  sha256sum --check --quiet --status <<<"$sum  $root/hyprisle" || fail "The download is damaged: its checksum is not the one GitHub has. Nothing was changed."
+  fetch -o "$root/hyprisle" "https://github.com/$REPO/releases/download/$tag/hyprisle-x86_64" || fail "The download stopped. Hyprisle was not installed."
+  sha256sum --check --quiet --status <<<"$sum  $root/hyprisle" || fail "The download is damaged: its checksum is not the one GitHub has. Hyprisle was not installed."
   program=$root/hyprisle
 }
 
@@ -63,28 +76,85 @@ build() {
   else
     say "This folder does not come from GitHub, so Hyprisle will not be able to update itself."
   fi
+  # Rustup alone brings no compiler.
+  if ! cargo --version >/dev/null 2>&1 && command -v rustup >/dev/null; then
+    say "Fetching the Rust compiler"
+    rustup default stable </dev/null
+  fi
   say "Building. The first time this takes a few minutes."
-  (cd "$root" && cargo build --release --locked)
+  (cd "$root" && cargo build --release --locked </dev/null) || fail "It could not be built. The lines above say why. The finished program: ./install.sh --download"
   program=$root/target/release/hyprisle
 }
 
+# Finds out how to become root, and asks for the password here, once. The answer is in $by.
+become_root() {
+  if command -v sudo >/dev/null && sudo -n true 2>/dev/null; then
+    by=sudo
+  elif command -v sudo >/dev/null && { : </dev/tty; } 2>/dev/null; then
+    sudo -v </dev/null && by=sudo
+  elif command -v pkexec >/dev/null && [[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]]; then
+    by=pkexec
+  else
+    return 1
+  fi
+}
+
+# Somebody else may be installing something right now.
+pacman_is_free() {
+  local i
+  for ((i = 0; i < 60; i++)); do
+    [[ -e /var/lib/pacman/db.lck ]] || return 0
+    if ! pgrep -x 'pacman|yay|paru|pamac.*|packagekitd' >/dev/null; then
+      sleep 1
+      [[ -e /var/lib/pacman/db.lck ]] || return 0
+      why="Pacman was interrupted once and left its lock behind. Remove it: sudo rm /var/lib/pacman/db.lck"
+      return 1
+    fi
+    ((i)) || say "Waiting for another program that installs something, for up to two minutes"
+    sleep 2
+  done
+  why="Another program is still installing something."
+  return 1
+}
+
+# It gets no answers from us, so it cannot wait for one.
+add() {
+  pacman_is_free && "$by" pacman -S --noconfirm --needed "$@" </dev/null
+}
+
+# Without the first ones Hyprisle does not start. Without one of the others a part of it does nothing.
 packages() {
-  local p missing=() need=(curl freetype2 fontconfig libglvnd mesa libpulse libxkbcommon systemd-libs wayland)
+  local p missing=() wanted=() not=() need=(coreutils curl freetype2 fontconfig gcc-libs libglvnd mesa libpulse libxkbcommon systemd-libs wayland)
   ((ready)) || need+=(gcc pkgconf)
   for p in "${need[@]}"; do
     pacman -T "$p" >/dev/null || missing+=("$p")
   done
   ((ready)) || command -v cargo >/dev/null || missing+=(rust)
-  if ((${#missing[@]})); then
-    say "These packages are missing: ${missing[*]}"
-    if ((!yes)); then
-      local answer
-      read -rp "   Install them with pacman? [Y/n] " answer </dev/tty || fail "Nobody to ask. Use --yes."
-      [[ ${answer:-y} == [Yy]* ]] || fail "Nothing was changed."
-    fi
-    sudo pacman -S --needed --noconfirm "${missing[@]}" </dev/tty
+  # Looked for by the program and not by the package, because somebody may have it from another one.
+  for p in gsettings:glib2 nmcli:networkmanager bluetoothctl:bluez-utils brightnessctl:brightnessctl powerprofilesctl:power-profiles-daemon \
+    pw-play:pipewire-audio notify-send:libnotify wl-copy:wl-clipboard wtype:wtype xdg-open:xdg-utils hyprpicker:hyprpicker; do
+    command -v "${p%:*}" >/dev/null || wanted+=("${p#*:}")
+  done
+  [[ -e /usr/share/sounds/freedesktop/stereo/complete.oga ]] || wanted+=(sound-theme-freedesktop)
+  [[ $(fc-list : family 2>/dev/null) == *'Nerd Font'* ]] || wanted+=(ttf-jetbrains-mono-nerd)
+  ((${#missing[@]} + ${#wanted[@]})) || return 0
+
+  say "Installing what is missing: $(echo "${missing[@]}" "${wanted[@]}")"
+  local by='' why="Mostly the lists of pacman are too old. Update the computer: omarchy update"
+  if ! become_root; then
+    ((!${#missing[@]})) || fail "Your password is needed to install packages. Run this in a terminal, or first: sudo pacman -S --needed ${missing[*]}"
+    not=("${wanted[@]}")
+  elif ! add "${missing[@]}" "${wanted[@]}"; then
+    # One that cannot be had must not keep the others away.
+    ((!${#missing[@]})) || add "${missing[@]}" || fail "Pacman could not install: ${missing[*]}. $why. Then run this again. Hyprisle was not installed."
+    for p in "${wanted[@]}"; do
+      # Without its lock, or without a password, the next one will not work either.
+      [[ $why == Mostly* ]] && add "$p" || not+=("$p")
+    done
   fi
-  [[ $(fc-list : family) == *'Nerd Font'* ]] || say "No Nerd Font was found, so there will be no icons. One is: sudo pacman -S ttf-jetbrains-mono-nerd"
+  if ((${#not[@]})); then
+    say "Going on without some programs. Until you install them, a part of Hyprisle does nothing: sudo pacman -S --needed ${not[*]}"
+  fi
 }
 
 put_in_place() {
@@ -92,8 +162,10 @@ put_in_place() {
   # Tried out beside the one that may be running, which is only then replaced.
   install -Dm755 "$program" "$bin/.hyprisle-new"
   if ! "$bin/.hyprisle-new" --version >/dev/null; then
+    local lack
+    lack=$(ldd "$bin/.hyprisle-new" 2>/dev/null | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ') || true
     rm -f "$bin/.hyprisle-new"
-    fail "The program does not start on this computer, so it was not installed."
+    fail "The program does not start on this computer, so it was not installed.${lack:+ These are missing: ${lack% }.} Update the computer (omarchy update), then run this again."
   fi
   mv -f "$bin/.hyprisle-new" "$bin/hyprisle"
   sed "s|@BIN@|$bin|" "$root/packaging/hyprisle.desktop" | install -Dm644 /dev/stdin "$data/applications/hyprisle.desktop"
@@ -101,14 +173,23 @@ put_in_place() {
   install -Dm644 "$root/packaging/hyprisle.service" "$config/systemd/user/hyprisle.service"
   install -Dm644 "$root/packaging/config.example.toml" "$config/hyprisle/config.example.toml"
   say "Installed: $bin/hyprisle"
-  systemctl --user daemon-reload
+  local user=(timeout 30 systemctl --user)
+  "${user[@]}" daemon-reload 2>/dev/null || true
 
   if ((!start)); then
     say "Start it with: systemctl --user enable --now hyprisle"
     return
   fi
-  systemctl --user enable --quiet hyprisle
-  systemctl --user restart hyprisle
+  if ! "${user[@]}" enable --quiet hyprisle 2>/dev/null; then
+    # Nobody is logged in here, as in a container or over SSH. This is what `enable` does.
+    mkdir -p "$config/systemd/user/graphical-session.target.wants"
+    ln -sfn ../hyprisle.service "$config/systemd/user/graphical-session.target.wants/hyprisle.service"
+  fi
+  if ! "${user[@]}" is-active --quiet graphical-session.target 2>/dev/null; then
+    say "Hyprland does not run here right now. Hyprisle will start by itself when you log in to it."
+    return
+  fi
+  "${user[@]}" restart hyprisle || say "It takes long to start."
   for _ in {1..20}; do
     if "$bin/hyprisle" status >/dev/null 2>&1; then
       say "Hyprisle runs in place of the Omarchy bar, and will start by itself when you log in."
@@ -119,7 +200,7 @@ put_in_place() {
     fi
     sleep 0.25
   done
-  systemctl --user status --no-pager --lines=15 hyprisle || true
+  "${user[@]}" status --no-pager --lines=15 hyprisle || true
   fail "Hyprisle is installed but did not start. The lines above say why."
 }
 
@@ -134,11 +215,11 @@ remove() {
 
 # All of it is read before any of it runs, so a download that breaks off does nothing.
 main() {
-  local a start=1 yes=0 ready=0 gone=0 purge=0 root program tag sum
+  local a start=1 ready=0 gone=0 purge=0 root program tag sum
   for a in "$@"; do
     case $a in
       --no-start) start=0 ;;
-      --yes | -y) yes=1 ;;
+      --yes | -y) ;;
       --download) ready=1 ;;
       --uninstall) gone=1 ;;
       --purge) purge=1 ;;
@@ -147,7 +228,7 @@ main() {
     esac
   done
   ((!purge || gone)) || { usage >&2; exit 2; }
-  [[ $EUID -ne 0 ]] || fail "Run this as yourself, not as root. It asks for your password only if packages are missing."
+  [[ $EUID -ne 0 ]] || fail "Run this as yourself, not as root. It asks for your password if packages are missing."
 
   root=
   [[ ! -f $SELF ]] || root=$(dirname "$(readlink -f "$SELF")")

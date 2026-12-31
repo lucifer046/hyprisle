@@ -39,6 +39,8 @@ jobs:
       - name: It says what it should
         run: test "$(target/release/hyprisle --version)" = "Hyprisle ${TAG#v}"
       - run: mkdir out && cp target/release/hyprisle out/hyprisle-x86_64 && cp notes.md docs/licenses/THIRD-PARTY.txt out
+      # For the installer, when GitHub does not answer it any more.
+      - run: cd out && sha256sum hyprisle-x86_64 > hyprisle-x86_64.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: release
@@ -60,4 +62,4 @@ jobs:
           name: release
           path: out
       # Running copies look for the file with this name, and compare it with the sum GitHub keeps for it.
-      - run: gh release create "$TAG" out/hyprisle-x86_64 out/THIRD-PARTY.txt --verify-tag --title "Hyprisle ${TAG#v}" --notes-file out/notes.md
+      - run: gh release create "$TAG" out/hyprisle-x86_64 out/hyprisle-x86_64.sha256 out/THIRD-PARTY.txt --verify-tag --title "Hyprisle ${TAG#v}" --notes-file out/notes.md
