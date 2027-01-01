@@ -327,6 +327,16 @@ html:not(.js) .stage { margin-top: 24px; }
 html:not(.js) .frame { display: grid; gap: 40px; padding: 16px; }
 html:not(.js) .pod:not(.link) { width: max-content; } html:not(.js) .pod .rest { position: static; translate: none; }
 
+#popups .about { max-width: 46em; margin-top: 12px; font-size: 1.0625rem; line-height: 1.5; }
+.pops { flex: 1; max-height: 680px; margin-top: 22px; display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(max-content, 1fr) auto; }
+.pops figure { min-width: 0; display: grid; grid-row: span 2; grid-template-rows: subgrid; row-gap: 0; overflow: hidden; border-radius: 24px; background: color-mix(in srgb, var(--body) 84%, transparent); box-shadow: var(--rim); }
+.top-edge { min-height: 150px; background: linear-gradient(in oklab, var(--sky), var(--mid)); }
+/* All at the same scale, the widest of them nearly as wide as its screen. */
+.top-edge img { display: block; width: calc(var(--w) / 640 * 100%); max-width: calc(var(--w) * .5px); height: auto; margin: 0 auto; }
+.pops figcaption { padding: 14px clamp(16px, 1.5vw, 22px) 18px; }
+.pops h3 { font-size: 1.125rem; }
+.pops p { margin-top: 4px; color: var(--soft); font-size: .9375rem; line-height: 1.45; }
+
 .tiled { --tile: color-mix(in srgb, var(--body) 84%, transparent); flex: 1; max-height: 1160px; margin-top: 22px; display: grid; gap: 12px; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: minmax(max-content, 1fr) repeat(2, minmax(max-content, .5fr)) max-content;
   grid-template-areas: "m m m m m b b b b b b b" "r r r r r t t t t n n n" "r r r r r t t t t o o o" "i i i i i i i i i i i i"; }
 .tiled > div { min-width: 0; padding: clamp(18px, 1.8vw, 28px); border-radius: 24px; background: var(--tile); box-shadow: var(--rim); }
@@ -338,7 +348,7 @@ html:not(.js) .pod:not(.link) { width: max-content; } html:not(.js) .pod .rest {
 .memory dt { color: var(--quiet); font-size: .9375rem; }
 .memory dd { font-weight: 640; font-variant-numeric: tabular-nums; }
 .memory div::before, .memory div::after { content: ""; grid-area: 2 / 1 / 3 / -1; height: 14px; border-radius: 7px; background: var(--lift); }
-.memory div::after { width: calc(var(--mb) / 220 * 100%); background: var(--accent); }
+.memory div::after { width: calc(var(--mb) / 230 * 100%); background: var(--accent); }
 .tile-back { grid-area: b; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(20px, 2.4vw, 36px); }
 /* A little desktop: the switch shows what comes and what goes. */
 .desk { display: flex; flex-direction: column; gap: 12px; cursor: pointer; }
@@ -371,9 +381,9 @@ html:not(.js) .pod:not(.link) { width: max-content; } html:not(.js) .pod .rest {
 .desk input:checked ~ .switch .off, .desk input:not(:checked) ~ .switch .on { display: none; }
 .tiled .tile-read { grid-area: r; padding-top: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* A page full of text, the hardest thing to be read over. */
-.page { flex: 1; min-height: 170px; margin: 0 calc(-1 * clamp(18px, 1.8vw, 28px)) 20px; display: grid; place-items: center; padding: 14px;
+.page { flex: 1; min-height: 170px; margin: 0 calc(-1 * clamp(18px, 1.8vw, 28px)) 20px; display: grid; place-items: start center; padding: 0 14px 14px;
   background: repeating-linear-gradient(90deg, transparent 0 34px, #fbf9f5 34px 40px, transparent 40px 62px, #fbf9f5 62px 67px, transparent 67px 119px, #fbf9f5 119px 126px), repeating-linear-gradient(#fbf9f5 0 7px, #2b2a33 7px 13px, #fbf9f5 13px 16px); }
-.page img { display: block; width: min(383px, 100%); height: auto; filter: drop-shadow(0 10px 18px rgb(0 0 0 / .4)); }
+.page img { display: block; width: min(415px, 100%); height: auto; filter: drop-shadow(0 10px 18px rgb(0 0 0 / .4)); }
 .tile-theme { grid-area: t; display: flex; flex-direction: column; }
 .themes[data-large] { flex: 1; margin-top: 16px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .themes[data-large] .hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -444,8 +454,11 @@ a:hover { text-decoration-thickness: 2px; }
   .tiled h3 { font-size: 1.25rem; }
   .memory { margin-top: 12px; }
   .screen { min-height: 130px; }
-  .page { min-height: 0; margin: 0 -22px 12px; padding: 8px; }
-  .page img { width: min(330px, 100%); }
+  .page { min-height: 0; margin: 0 -22px 12px; padding: 0 8px 8px; }
+  .page img { width: min(358px, 100%); }
+  .pops { gap: 10px; margin-top: 14px; }
+  .top-edge { min-height: 128px; }
+  .pops figcaption { padding: 10px 18px 14px; }
   .themes[data-large] { margin-top: 10px; gap: 8px; }
   .themes[data-large] button { min-height: 36px; border-radius: 13px; }
 }
@@ -454,6 +467,7 @@ a:hover { text-decoration-thickness: 2px; }
   .tabs button { flex: none; padding: 0 16px; font-size: 1.0625rem; }
   .told { flex-direction: column; align-items: flex-start; }
   .js .stage { height: clamp(460px, 100svh - 380px, 700px); }
+  .pops { flex: none; max-height: none; grid-template-columns: 1fr 1fr; }
   .tiled { flex: none; max-height: none; grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-template-areas: "b b" "m r" "t n" "t o" "i i"; }
   .ways { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: 30px; }
   footer { grid-template-columns: 1fr; }
@@ -465,6 +479,8 @@ a:hover { text-decoration-thickness: 2px; }
   .tabs { margin-left: calc(-1 * var(--side)); margin-right: calc(-1 * var(--side)); padding: 5px var(--side); border-radius: 0; background: none; box-shadow: none; }
   .js .stage { height: 580px; }
   .about { min-height: 4.7em; }
+  .pops { grid-template-columns: minmax(0, 1fr); }
+  .top-edge { min-height: 140px; }
   .tiled { grid-template-columns: minmax(0, 1fr); grid-template-areas: "m" "b" "r" "t" "n" "o" "i"; }
   .tile-back, .steps, .tile-icons { grid-template-columns: minmax(0, 1fr); }
   /* The end with the icons, large enough to see them. */

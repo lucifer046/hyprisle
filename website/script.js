@@ -141,7 +141,7 @@ spaces.forEach(a => {
   a.addEventListener('pointerenter', () => { over = a.getAttribute('aria-label'); name(); });
   a.addEventListener('pointerleave', () => { over = ''; name(); });
 });
-// 1 to 4 go to a section, as they go to a workspace on the desktop.
+// 1 to 5 go to a section, as they go to a workspace on the desktop.
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input:not([type=checkbox]):not([type=range])')) return;
   const to = spaces[e.key - 1];
@@ -283,7 +283,7 @@ const THEMES = {
 const COLOURS = ['--bg', '--deep', '--fg', '--accent', '--warm', '--sun'];
 let theme = 'gruvbox';
 const slug = title => title.toLowerCase().replace('é', 'e').replace(' ', '-');
-const pictures = () => $$('.stage img, .page img, .tile-icons img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
+const pictures = () => $$('.stage img, .top-edge img, .page img, .tile-icons img').forEach(i => { i.src = i.src.replace(/panels\/[^/]+/, `panels/${theme}`); });
 function wear(title) {
   theme = slug(title);
   COLOURS.forEach((v, i) => document.documentElement.style.setProperty(v, THEMES[title][i]));
@@ -309,8 +309,11 @@ for (const box of $$('.themes')) for (const [title, colours] of Object.entries(T
 /* --- the desktop with the panels: the strip of each picture, and one frame that goes where its panel is --- */
 const stage = $('.stage'), shape = $('.frame'), figures = $$('.frame figure'), tabs = $('.tabs');
 const SCREEN = 1440, TOP = 5.5, ROUND = 28; // the pictures show a screen this wide; the rest is in the program's units
-const [from, wide, high] = [0, 0, 0].map(v => new Spring(v, () => {
-  shape.style.translate = `${from.x}px ${TOP * scale}px`;
+const [from, wide, high, upper] = [0, 0, 0, 0].map(v => new Spring(v, () => {
+  // What hangs from the edge of the screen has no round corners there.
+  const y = Math.max(0, upper.x), up = Math.min(ROUND * scale, y / TOP * ROUND);
+  shape.style.translate = `${from.x}px ${y}px`;
+  shape.style.borderRadius = `${up}px ${up}px ${ROUND * scale}px ${ROUND * scale}px`;
   shape.style.width = `${wide.x}px`;
   shape.style.height = `${high.x}px`;
 }));
@@ -326,25 +329,24 @@ const strips = figures.map(f => {
 });
 // Where a panel is. On a narrow screen it is in the middle, and the strip goes on at both sides.
 const fit = f => {
-  const [x, w, h] = f.dataset.place.split(' ').map(Number), all = stage.clientWidth;
-  const k = all < 700 ? Math.min(1, (all - 16) / w, (stage.clientHeight - 20) / h) : Math.min(all / SCREEN, (stage.clientHeight - 14) / (h + TOP));
+  const [x, w, h, y = TOP] = f.dataset.place.split(' ').map(Number), all = stage.clientWidth;
+  const k = all < 700 ? Math.min(1, (all - 16) / w, (stage.clientHeight - 20) / h) : Math.min(all / SCREEN, (stage.clientHeight - 14) / (h + y));
   const left = all < 700 ? (all - w * k) / 2 - x * k : (all - SCREEN * k) / 2;
-  return { x, w, h, k, left };
+  return { x, y, w, h, k, left };
 };
 function lay(f, i) {
-  const { x, w, h, k, left } = fit(f);
+  const { x, y: up, w, h, k, left } = fit(f);
   // The corners below are round, and what is outside of them belongs to the shadow.
-  const [a, b, y, c] = [x, x + w, TOP + h, 16].map(v => v * k);
-  Object.assign(f.style, { width: `${w * k}px`, height: `${h * k}px`, borderRadius: `${ROUND * k}px` });
-  Object.assign($('img', f).style, { width: `${SCREEN * k}px`, left: `${-x * k}px`, top: `${-TOP * k}px` });
+  const [a, b, y, c] = [x, x + w, up + h, 16].map(v => v * k);
+  Object.assign(f.style, { width: `${w * k}px`, height: `${h * k}px`, borderRadius: `${up ? ROUND * k : 0}px ${up ? ROUND * k : 0}px ${ROUND * k}px ${ROUND * k}px` });
+  Object.assign($('img', f).style, { width: `${SCREEN * k}px`, left: `${-x * k}px`, top: `${-up * k}px` });
   Object.assign(strips[i].style, { width: `${SCREEN * k}px`, height: 'auto', left: `${left}px`, clipPath: `polygon(0 0, ${a}px 0, ${a}px ${y - c}px, ${a + c}px ${y}px, ${b - c}px ${y}px, ${b}px ${y - c}px, ${b}px 0, 100% 0, 100% 100%, 0 100%)` });
 }
 function pick(f, spring) {
   shown = f;
-  const { x, w, h, k, left } = fit(f);
+  const { x, y, w, h, k, left } = fit(f);
   scale = k;
-  shape.style.borderRadius = `${ROUND * k}px`;
-  [[from, left + x * k], [wide, w * k], [high, h * k]].forEach(([s, v]) => (spring ? s.go(v, spring) : s.jump(v)));
+  [[upper, y * k], [from, left + x * k], [wide, w * k], [high, h * k]].forEach(([s, v]) => (spring ? s.go(v, spring) : s.jump(v)));
   figures.forEach((o, i) => { o.classList.toggle('on', o === f); strips[i].classList.toggle('on', o === f); });
   $$('button', tabs).forEach((b, i) => {
     const on = figures[i] === f;

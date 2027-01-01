@@ -1,7 +1,9 @@
 //! The notifications: which one is on the strip and for how long, which only wait in the list, and what a click on one does.
 //! Like the rest of the state it touches nothing itself.
+use crate::logic::i18n::tr;
 use crate::sources::desk::Window;
-use crate::sources::notes::{self, Deed, Face, Note, Order, Say};
+use crate::sources::devices::{Ask, SAVER};
+use crate::sources::notes::{self, Button, Deed, Face, Note, Order, Say};
 use crate::state::{Act, Effect, Panel, State};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -202,6 +204,9 @@ impl Deck {
 impl State {
     /// A new one, or an old one that says something else now.
     pub fn arrive(&mut self, mut n: Note, face: Face) -> Vec<Effect> {
+        if n.low_battery() && n.buttons.is_empty() && self.power.mode != SAVER && self.power.modes.iter().any(|m| m == SAVER) {
+            n.buttons.push(Button { label: tr("Save power").into(), deed: Deed::SavePower });
+        }
         let d = &mut self.deck;
         let mut done = vec![];
         // A card that Omarchy has handed over, and its sender has told us of it already.
@@ -254,6 +259,7 @@ impl State {
         for k in before {
             done.extend(d.off(k));
         }
+        self.news.hush();
         d.show(key, self.over);
         while d.up.iter().filter(|u| u.left.is_some()).count() > WAITING + 1 {
             let Some(last) = d.up.iter().rfind(|u| u.left.is_some()).map(|u| u.key) else { break };
@@ -353,6 +359,10 @@ impl State {
         let (e, told) = match &b.deed {
             Deed::Copy(code) => (Effect::Secret(code.clone()), false),
             Deed::Run(argv) => (Effect::Note(Say::Exec(argv.clone())), false),
+            Deed::SavePower => {
+                self.power.mode = SAVER.into();
+                (Effect::Devices(Ask::Mode(SAVER.into())), false)
+            }
             Deed::Reply(action) => {
                 let Some(id) = n.live else { return vec![] };
                 self.deck.raise = Some((Instant::now() + RAISE, n.clone()));
@@ -500,7 +510,6 @@ fn tab(w: &Window, site: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sources::notes::Button;
     use crate::state::{tests::state, Pill};
 
     fn note(id: u32, app: &str, title: &str) -> Note {
@@ -533,6 +542,19 @@ mod tests {
         assert_eq!(st.deck.unseen(), 0);
         st.act(Act::Toggle);
         assert_eq!(st.tab, Tab::Todos);
+    }
+    #[test]
+    fn a_low_battery_can_be_helped() {
+        let mut st = state();
+        let low = || Note { icon: "battery-caution".into(), ..note(1, "omarchy-action", "Battery is low") };
+        come(&mut st, low());
+        assert!(st.deck.front().unwrap().buttons.is_empty() && low().warns(), "there is no such mode");
+        (st.power.modes, st.power.mode) = (vec![SAVER.into(), "balanced".into()], "balanced".into());
+        st.desk.full = true;
+        let key = come(&mut st, Note { live: Some(2), at: 2_000_000, ..low() });
+        assert!(matches!(st.pill(), Pill::Note(_)), "also over a film");
+        assert_eq!(st.act(Act::NotePress(key, 0))[0], Effect::Devices(Ask::Mode(SAVER.into())));
+        assert_eq!(st.power.mode, SAVER);
     }
     #[test]
     fn a_warning_waits_until_it_is_seen() {

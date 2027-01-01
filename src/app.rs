@@ -255,6 +255,7 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
     layer.set_input_region(Some(Region::new(&compositor)?.wl_region()));
     layer.commit();
 
+    let low = scene::low(&st) as i32;
     let mut app = App {
         registry: RegistryState::new(&globals),
         seats: SeatState::new(&globals, &qh),
@@ -279,7 +280,7 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
         scene: Scene::new(st, 1.0, size.0 as f32, Instant::now()),
         gpu: None,
         size,
-        high: scene::low(cfg.margin as f32) as i32,
+        high: low,
         pixel,
         scale: 1.0,
         waiting: false,
@@ -348,6 +349,7 @@ pub fn run(mut cfg: Config, exe: &Path, news: Option<News>, open: Option<&str>) 
     sources::volume::watch(post.clone());
     sources::brightness::watch(post.clone());
     sources::desk::watch(post.clone());
+    sources::recorder::watch(post.clone());
     around(post.clone());
     sources::theme::watch(post);
     after_a_start(news, open.is_some());
@@ -449,7 +451,7 @@ impl App {
         if st.update.stage != Stage::Ready || self.done.is_some() {
             return;
         }
-        let quiet = st.open.is_none() && !st.wins.on() && !matches!(st.pill(), Pill::Note(_) | Pill::Toast | Pill::Level(_));
+        let quiet = st.open.is_none() && !st.wins.on() && !matches!(st.pill(), Pill::Note(_) | Pill::Toast | Pill::Level(_) | Pill::Moment(_) | Pill::Recording(_));
         if st.update.wanted || (quiet && !self.scene.alive(Instant::now())) {
             (self.again, self.done) = (true, Some(Ok(())));
         }
@@ -488,7 +490,7 @@ impl App {
                 }
                 let _ = self.hands.share.send((key, on, cfg.margin + crate::panels::views::PILL_H as i32));
             }
-            "volume" | "brightness" => drop(self.hands.share.send(("levels", cfg.volume || cfg.brightness, 0))),
+            "volume" | "brightness" | "moments" => drop(self.hands.share.send(("levels", cfg.levels(), 0))),
             _ => {}
         }
         self.scene.refresh(now);
@@ -517,7 +519,7 @@ impl App {
     }
     /// Tall enough for what is on it, and not more.
     fn stretch(&mut self) {
-        let low = scene::low(self.scene.st.cfg.margin as f32);
+        let low = scene::low(&self.scene.st);
         let all = self.scene.shapes(Instant::now()).into_iter().chain(self.scene.targets());
         // With room for a spring that goes too far. In steps, so that a panel that grows a little needs no new one.
         let deep = all.map(|s| s.rect.bottom()).fold(0.0, f32::max) + REACH;
@@ -629,17 +631,8 @@ impl App {
             Msg::Track(t) => st.play(t),
             Msg::Cover(url, c) if st.track.as_ref().is_some_and(|t| t.art == url) => st.cover = c,
             Msg::Cover(..) => return,
-            Msg::Sound(new, changed) => {
-                // While it is dragged the slider knows better than the sound server, which is a little behind.
-                let own = st.sliding.is_some_and(|s| s.0 == crate::state::Slide::Volume);
-                let kept = (st.sound.volume, st.sound.muted);
-                st.sound = new;
-                if own {
-                    (st.sound.volume, st.sound.muted) = kept;
-                } else if changed && st.cfg.volume && st.open.is_none() {
-                    st.show_level(Level::Volume { value: st.sound.volume, muted: st.sound.muted });
-                }
-            }
+            Msg::Sound(new, changed) => st.sound_told(new, changed),
+            Msg::Recording(since) => st.recording_told(since),
             Msg::Brightness(v, changed) => {
                 if st.sliding.is_none() {
                     st.light = Some(v);
@@ -701,11 +694,11 @@ impl App {
                 if n.wifi != st.net.wifi && st.open == Some(Panel::Wifi) {
                     let _ = self.hands.devices.send(devices::Ask::Networks);
                 }
-                st.net = n;
+                st.net_told(n);
             }
-            Msg::Bluetooth(b) => st.bluetooth = b,
+            Msg::Bluetooth(b) => st.bluetooth_told(b),
             Msg::Power(p) => {
-                st.power = p;
+                st.power_told(p);
                 if st.open == Some(Panel::Battery) {
                     let _ = self.hands.facts.send(facts::Ask::Cell);
                 }
@@ -822,6 +815,7 @@ impl App {
             }
             ["menu-close"] if self.scene.st.open == Some(Panel::Start) => Act::Close,
             ["menu-close"] | ["open", "menu"] if self.scene.st.open == Some(Panel::Start) || words[0] == "menu-close" => Act::None,
+            ["level", "mic", off] => return if self.scene.st.level_told(Level::Mic { deaf: off == "1" }) { String::new() } else { "no\n".into() },
             ["level", what, value, ref more @ ..] => {
                 let Some(v) = value.parse::<f32>().ok().filter(|v| v.is_finite()).map(|v| (v / 100.0).max(0.0)) else { return "no\n".into() };
                 let level = if what == "light" { Level::Light(v) } else { Level::Volume { value: v, muted: more == ["1"] } };
@@ -925,7 +919,9 @@ impl App {
             Pill::Toast => "a timer that ended",
             Pill::Note(_) => "a notification",
             Pill::Next(..) => "next event",
-            Pill::Level(_) => "volume or brightness",
+            Pill::Level(_) => "volume, brightness or microphone",
+            Pill::Moment(_) => "something that has just happened",
+            Pill::Recording(_) => "a recording",
         };
         let who = |ours| if ours { "in Hyprisle" } else { "from Omarchy" };
         let (notes, copied, start, levels) = (who(self.scene.st.deck.on), who(self.scene.st.clips.ours), who(self.scene.st.start.ours), who(self.scene.st.levels));
@@ -954,7 +950,7 @@ impl App {
             (Stage::Rest, _) => if self.scene.st.cfg.updates == "off" { "off" } else { "not looked yet" }.into(),
         };
         format!(
-            "Hyprisle {}\nupdates: {updates}\nstrip: {strip}\nshows: {shows}\nnotifications: {notes}\nclipboard: {copied}\nmenu: {start}\nvolume and brightness: {levels}\nalt+tab: {tab}\nmemory: {memory}\ndrawn by: {chip}, scale {}\nblur: {blur}\nframes so far: {}\n",
+            "Hyprisle {}\nupdates: {updates}\nstrip: {strip}\nshows: {shows}\nnotifications: {notes}\nclipboard: {copied}\nmenu: {start}\nvolume, brightness and microphone: {levels}\nalt+tab: {tab}\nmemory: {memory}\ndrawn by: {chip}, scale {}\nblur: {blur}\nframes so far: {}\n",
             env!("CARGO_PKG_VERSION"),
             self.scale,
             self.frames
@@ -1124,7 +1120,7 @@ impl App {
                 self.blurred = blurred;
             }
         }
-        let touch: Vec<_> = self.scene.targets().into_iter().chain(self.scene.edges().map(|rect| Shape { rect, radius: 0.0 })).flat_map(|s| pieces(s, 0.0)).collect();
+        let touch: Vec<_> = self.scene.targets().into_iter().chain(self.scene.edges().map(|r| Shape::new(r, 0.0))).flat_map(|s| pieces(s, 0.0)).collect();
         if touch != self.touch {
             if let Some(r) = region(&self.compositor, &touch) {
                 self.layer.set_input_region(Some(r.wl_region()));
@@ -1169,7 +1165,7 @@ impl App {
             // Only now that there is something in its place.
             let cfg = &self.scene.st.cfg;
             let (high, bar, notes, clips, menu) = (cfg.margin + crate::panels::views::PILL_H as i32, cfg.replace_bar, cfg.notifications, cfg.clipboard, cfg.menu);
-            let (tab, no_dock, levels) = (cfg.switcher, cfg.replace_dock, cfg.volume || cfg.brightness);
+            let (tab, no_dock, levels) = (cfg.switcher, cfg.replace_dock, cfg.levels());
             let post = self.post.clone();
             sources::thread("bar", move || {
                 if bar {

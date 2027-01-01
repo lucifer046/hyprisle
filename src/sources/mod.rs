@@ -12,6 +12,7 @@ pub mod media;
 pub mod menu;
 pub mod notes;
 pub mod omarchy;
+pub mod recorder;
 pub mod run;
 pub mod socket;
 pub mod stats;
@@ -62,6 +63,8 @@ pub enum Msg {
     Fact(facts::Fact),
     /// Devices that could be paired.
     Near(Vec<devices::Device>),
+    /// The screen is recorded, and for how long already; or not any more.
+    Recording(Option<std::time::Duration>),
     Tray(Vec<tray::Item>),
     TrayMenu(String, Vec<tray::Line>),
     Levels([f32; BANDS]),

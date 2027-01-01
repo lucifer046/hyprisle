@@ -43,6 +43,7 @@ pub enum Sign {
     Mute,
     Bell,
     Mic,
+    MicOff,
     Camera,
     Record,
     Update,
@@ -387,6 +388,7 @@ fn art(s: Sign) -> Art {
         Sign::Sound(_) => Art { thin: "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728", body: "M2.5 10A1.8 1.8 0 0 1 4.3 8.2H7l4.3-3.6A1.05 1.05 0 0 1 13 5.4v13.2a1.05 1.05 0 0 1-1.7.8L7 15.8H4.3A1.8 1.8 0 0 1 2.5 14z", ..NONE },
         Sign::Mute => Art { thin: "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM22 9L16 15M16 9L22 15", body: "M2.5 10A1.8 1.8 0 0 1 4.3 8.2H7l4.3-3.6A1.05 1.05 0 0 1 13 5.4v13.2a1.05 1.05 0 0 1-1.7.8L7 15.8H4.3A1.8 1.8 0 0 1 2.5 14z", line: "M16.8 9.4l5 5.2M21.8 9.4l-5 5.2", ..NONE },
         Sign::Bell => Art { thin: "M10.268 21a2 2 0 0 0 3.464 0M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326", body: "M12 2.8a6.2 6.2 0 0 0-6.2 6.2c0 4-1.3 5.7-2.3 6.8a1.2 1.2 0 0 0 .9 2h15.2a1.2 1.2 0 0 0 .9-2c-1-1.1-2.3-2.8-2.3-6.8A6.2 6.2 0 0 0 12 2.8z", line: "M10.2 21h3.6", ..NONE },
+        Sign::MicOff => Art { thin: "M12 19v3M19 10v2a7 7 0 0 1-.8 3.2M16.9 16.9A7 7 0 0 1 5 12v-2M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M0 0m2 2 20 20", body: "M12 1.8h0a3.8 3.8 0 0 1 3.8 3.8v5.4a3.8 3.8 0 0 1 -3.8 3.8h0a3.8 3.8 0 0 1 -3.8 -3.8v-5.4a3.8 3.8 0 0 1 3.8 -3.8z", line: "M4.9 11.4a7.1 7.1 0 0 0 14.2 0M12 18.6v3", off: true, ..NONE },
         Sign::Mic => Art { thin: "M12 19v3M19 10v2a7 7 0 0 1-14 0v-2M12 2h0a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z", body: "M12 1.8h0a3.8 3.8 0 0 1 3.8 3.8v5.4a3.8 3.8 0 0 1 -3.8 3.8h0a3.8 3.8 0 0 1 -3.8 -3.8v-5.4a3.8 3.8 0 0 1 3.8 -3.8z", line: "M4.9 11.4a7.1 7.1 0 0 0 14.2 0M12 18.6v3", ..NONE },
         Sign::Camera => Art { thin: "M0 0m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z", body: "M5.6 5.8h6.2a3.8 3.8 0 0 1 3.8 3.8v4.8a3.8 3.8 0 0 1 -3.8 3.8h-6.2a3.8 3.8 0 0 1 -3.8 -3.8v-4.8a3.8 3.8 0 0 1 3.8 -3.8zM17 10.2l3.6-2.4a1 1 0 0 1 1.6.8v6.8a1 1 0 0 1-1.6.8L17 13.8z", ..NONE },
         Sign::Record => Art { thin: "M2 12a10 10 0 1 1 20 0a10 10 0 1 1 -20 0zM10 12a2 2 0 1 1 4 0a2 2 0 1 1 -4 0z", body: "M2.2 12a9.8 9.8 0 1 1 19.6 0a9.8 9.8 0 1 1 -19.6 0z", hole: "M8 12a4 4 0 1 1 8 0a4 4 0 1 1 -8 0z", ..NONE },
@@ -874,10 +876,10 @@ mod tests {
     use crate::draw::paint::Fonts;
 
     #[rustfmt::skip]
-    const ALL: [Sign; 158] = [
+    const ALL: [Sign; 159] = [
         Sign::Menu, Sign::Cpu, Sign::Memory(0.5), Sign::Agents, Sign::Sun, Sign::Moon, Sign::CloudSun, Sign::CloudMoon, Sign::Cloud, Sign::Fog,
         Sign::Rain, Sign::Pour, Sign::Snow, Sign::Storm, Sign::Wifi(2), Sign::WifiOff, Sign::Wired, Sign::Bluetooth, Sign::BluetoothOff, Sign::Headphones,
-        Sign::Speaker, Sign::Mouse, Sign::Keyboard, Sign::Phone, Sign::Sound(0.5), Sign::Mute, Sign::Bell, Sign::Mic, Sign::Camera, Sign::Record,
+        Sign::Speaker, Sign::Mouse, Sign::Keyboard, Sign::Phone, Sign::Sound(0.5), Sign::Mute, Sign::Bell, Sign::Mic, Sign::MicOff, Sign::Camera, Sign::Record,
         Sign::Update, Sign::Gift, Sign::Alarm, Sign::Quiet, Sign::Awake, Sign::Unlocked, Sign::Calendar, Sign::Play, Sign::Pause, Sign::Next,
         Sign::Prev, Sign::Close, Sign::Add, Sign::Minus, Sign::Left, Sign::Right, Sign::Up, Sign::Down, Sign::Check, Sign::Timer,
         Sign::Focus, Sign::Music, Sign::Todo, Sign::Gpu, Sign::Disk, Sign::Heat, Sign::Network, Sign::Shot, Sign::Picker, Sign::Theme,

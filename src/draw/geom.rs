@@ -23,9 +23,6 @@ impl Rect {
     pub fn cy(&self) -> f32 {
         self.y + self.h / 2.0
     }
-    pub fn center_point(&self) -> (f32, f32) {
-        (self.cx(), self.cy())
-    }
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.right() && y >= self.y && y < self.bottom()
     }

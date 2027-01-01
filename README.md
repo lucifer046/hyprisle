@@ -24,6 +24,7 @@ For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in
 |---|---|
 | **Springs, not slides.** Pills grow into panels, make room for each other, and can be interrupted at any moment. | **Your theme.** Colours come from your Omarchy theme and change with it. The blur is Hyprland's own. |
 | **Everything your bar had.** The same icons in the same order as on your Omarchy bar. A widget it does not know keeps an icon that opens its panel. | **More than a bar.** Notifications, clipboard history, app menu and Alt+Tab with live windows. |
+| **It tells you.** Volume, microphone, music, headphones, charger and recordings grow out of the edge of the screen for a moment. | **You choose.** Each of these has a switch, and so have the pills, the icons, the glass and the motion. |
 | **Quiet.** While nothing changes, nothing is drawn. | **Safe to try.** If it stops or crashes, everything of Omarchy comes back by itself. |
 
 <table>
@@ -40,7 +41,11 @@ For [Omarchy](https://omarchy.org) and [Hyprland](https://hypr.land), written in
 <td><img src="docs/images/clipboard-picture.png" alt="Clipboard"><br><sub><b>Clipboard</b> with a closer look</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/note.png" alt="A notification"><br><sub><b>Notifications</b> grow out of the middle pill</sub></td>
+<td><img src="docs/images/volume.png" alt="The volume in a round bowl at the top of the screen"><br><sub><b>Volume and brightness</b> in a bowl with a lit rim</sub></td>
+<td><img src="docs/images/headphones.png" alt="Headphones and their charge"><br><sub><b>What has just happened</b>, for a few seconds</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/note.png" alt="A notification"><br><sub><b>Notifications</b> grow out of the edge of the screen</sub></td>
 <td><img src="docs/images/settings.png" alt="Settings"><br><sub><b>Settings</b>: every change applies at once</sub></td>
 </tr>
 <tr><td colspan="2"><img src="docs/images/windows.png" alt="Alt+Tab"><br><sub><b>Alt+Tab</b> with live windows from all workspaces</sub></td></tr>
@@ -96,7 +101,7 @@ Your to-dos and settings stay, unless you add `--purge`.
 | Start | workspaces | Omarchy's menu and your apps; a number goes to that workspace |
 | Apps | what is open | goes to the window; the middle button closes it |
 | Processor, memory | how busy the computer is | graphics, disk, temperature, network |
-| Middle | notifications, volume, timer, music, next event, or the window in use | home panel: player, timer, to-dos, notifications, calendar |
+| Middle | notifications, volume, what has just happened, timer, music, next event, or the window in use | home panel: player, timer, to-dos, notifications, calendar |
 | Extras | tray, coding agents, and every other widget of your Omarchy bar | that menu or panel |
 | Status | what your Omarchy bar shows, in its order: weather, network, Bluetooth, sound, display, battery, and the time | a panel for each, quick settings, home |
 
@@ -149,9 +154,11 @@ up, the one before comes back. In the settings you can choose to be told only, o
 - It is on one screen. With several, Hyprland chooses which.
 - Arranging several displays, and whatever else is rare, opens Omarchy's own panels. Each of ours has a button for that.
 - An icon that a widget draws itself, such as a moving face, cannot be shown: Omarchy keeps its plugins apart. It gets a picture instead: its own `icon.svg` or `icon.png`, or yours in `~/.config/hyprisle/icons`.
-- Volume and brightness show in the middle pill, and Omarchy's own display only where that cannot be seen, as while the menu is
-  open. To have only Omarchy's, switch ours off under "Middle pill". Its other messages, as for the microphone, stay where they were.
-- Memory, with graphics memory counted: about 110 MB after the start, 130 MB in use, up to 220 MB with a large panel open.
+- Volume and brightness show in a bowl that grows out of the middle pill, and the microphone in the same place. Omarchy's own display shows only where
+  that cannot be seen, as while the menu is open. To have only Omarchy's, switch ours off under "Middle pill". Its other messages stay where they were.
+- What has just happened comes out of the middle for a few seconds: another song, headphones, the charger, the end of a timer, a recording, the keyboard
+  language, the calendar, the Wi-Fi, something copied. Under "Middle pill" you choose which.
+- Memory, with graphics memory counted: about 110 MB after the start, 140 MB in use, about 230 MB with a large panel open.
 - It speaks the language of your desktop as far as it can; newer texts are still in English.
 
 ## Privacy

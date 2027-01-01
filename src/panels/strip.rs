@@ -6,6 +6,7 @@ use crate::draw::signs::{self, Cell, Sign};
 use crate::draw::ui::{Flow, Icon, Ui};
 use crate::logic::date::{clock, minutes, Date};
 use crate::logic::i18n::{self, weekday_short};
+use crate::panels::moments::STOP;
 use crate::sources::devices::{Battery, Bluetooth, Net};
 use crate::state::{Act, Isle, Panel, State, Switch};
 
@@ -16,7 +17,7 @@ pub const SLOT: f32 = 31.0;
 
 /// How much is left out when there is no room for all of it: 0 is everything, each step is a little less.
 pub type Form = u8;
-pub const LEAST: Form = 5;
+pub const LEAST: Form = 7;
 
 /// The pills that are there in a form, from left to right.
 pub fn there(st: &State, form: Form) -> Vec<Isle> {
@@ -316,7 +317,8 @@ fn notes(st: &State) -> Vec<(Sign, Color, Act)> {
             v.push((glyph, col, act));
         }
     };
-    add(st.desk.cast, Sign::Record, c.bad, Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]));
+    // Unless the pill in the middle says it.
+    add(st.recorded() && st.records().is_none(), Sign::Record, c.bad, Act::Run(STOP));
     add(!st.sound.listening.is_empty(), Sign::Mic, c.warn, Act::Open(Panel::Sound));
     // Omarchy's widget for the camera appears by itself, if it is there.
     add(s.camera && !st.extras().any(|e| e.sign == Sign::Camera), Sign::Camera, c.warn, Act::Open(Panel::Quick));
@@ -389,7 +391,7 @@ fn status(f: &mut Flow, st: &State, form: Form) {
     let c = st.pal;
     f.gap(6.0);
     let shows = |what: &str| st.shows(what);
-    if let Some(w) = st.weather.as_ref().filter(|_| shows("weather")) {
+    if let Some(w) = st.weather.as_ref().filter(|_| shows("weather") && form < 6) {
         let above = sky(w.code, night(st, minutes(st.now)));
         f.chunk(Act::Open(Panel::Weather), None, |f| {
             sign(f, st, above, 17.0, sky_color(above, &c));
@@ -410,7 +412,7 @@ fn status(f: &mut Flow, st: &State, form: Form) {
     let mut all = ["microphone", "network", "bluetooth", "sound", "display", "battery"].map(|w| (w, st.place(w)));
     all.sort_by_key(|w| w.1);
     f.gap(3.0);
-    for (what, _) in all.into_iter().filter(|w| shows(w.0)) {
+    for (what, _) in all.into_iter().filter(|w| shows(w.0) && form < 7) {
         device(f, st, what, form);
     }
     if shows("quick") && form < 3 {

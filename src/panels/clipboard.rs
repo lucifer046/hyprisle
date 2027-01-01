@@ -98,6 +98,7 @@ impl State {
         let c = &mut self.clips;
         match t {
             Told::Ours(on) => c.ours = on,
+            Told::Copied => self.copied(),
             Told::Changed if open => return vec![Effect::Clips(Ask::Load(c.small.keys().cloned().collect()))],
             Told::All(all) if open => {
                 c.more = all.iter().map(|x: &Clip| (x.item.id, (x.chars, x.when.clone()))).collect();
@@ -137,7 +138,10 @@ impl State {
             done
         };
         match a {
-            Act::Clip(id) => away(self, Ask::Paste(id)),
+            Act::Clip(id) => {
+                self.copies_itself();
+                away(self, Ask::Paste(id))
+            }
             Act::ClipCopy(id) => away(self, Ask::Copy(id)),
             Act::ClipOpen(id) => away(self, Ask::Open(id)),
             Act::ClipAway(id) => {

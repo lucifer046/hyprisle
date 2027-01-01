@@ -22,8 +22,8 @@ bar, or when an update of Omarchy breaks it silently.
 ## The surface
 
 One layer surface at the top, as wide as the screen and as deep as the largest panel. Hyprland stretches a layer while its size
-changes, so it never does; it is a single clear pixel. What is drawn is on a subsurface that is only as high as the strip and
-gets tall while a panel is open. That saves about 40 MB. The input region and the blurred region follow the glass
+changes, so it never does; it is a single clear pixel. What is drawn is on a subsurface that is only as high as the bowl
+for the volume and gets tall while a panel is open. That saves about 40 MB. The input region and the blurred region follow the glass
 (`ext-background-effect`).
 
 ## The strip
@@ -31,6 +31,9 @@ gets tall while a panel is open. That saves about 40 MB. The input region and th
 `layout` in `scene.rs` decides where every pill goes. A panel stands where its pill was, as far as the screen allows, and the
 others move only as far as they have to. If there is not enough room, everything is measured again in a shorter form. The gap is
 Hyprland's `gaps_out`, read at the start and whenever Hyprland has read its files again.
+
+What comes out of the middle pill (`State::hangs`) goes to the exact middle of the screen instead, wherever its pill is, and the
+strip takes a shorter form if there is no room at one side. Only where even the clock alone is in the way does a panel give way.
 
 ## Icons
 
@@ -44,7 +47,7 @@ new one is a line in `art`, and then it is there in all sets. The panels use the
 at the edge goes back to the windows; a look at it (`peek`) gives none of it back, so no window moves. A few units of the edge stay in
 the input region and call it. Over a window in full screen the layer is on top (`above`) only if the edge should answer there.
 
-The other pills go over the edge, and the one in the middle becomes the line: the same five numbers on springs. The line fades out,
+The other pills go over the edge, and the one in the middle becomes the line: the same numbers on springs. The line fades out,
 and then no frame is drawn, nothing is lit and the computer is not looked at, until something happens.
 
 What stays in one place burns into an OLED screen. So the strip has eight places a pixel or two apart, one for every three minutes;
@@ -56,8 +59,23 @@ Omarchy has the blur of Hyprland switched off, as a rule, and then sharp letters
 a panel lies on windows. So a panel has a tint of its own (`Palette::settle`): almost solid without blur, and with it only as clear
 as the grey text allows on the worst background. A test goes through all installed themes, and `--render DIR hard` shows it.
 
-Five numbers (x, y, width, height, corner radius) on springs. Shadow, tint, content and rim are all drawn from them, so no part
-lags behind another. Views are painted once into a picture and moved as such.
+Six numbers (x, y, width, height, corner radius, `hang`) on springs. Shadow, tint, content and rim are all drawn from them, so no
+part lags behind another. Views are painted once into a picture and moved as such.
+
+`hang` says how far the glass has melted into the edge of the screen: 0 is a pill, 1 is a U with round shoulders. The place of the
+contents does not depend on it (`Shape::rect`); what can be seen and clicked (`Shape::body`) reaches up to the edge. The volume and the
+brightness are the same U, only as round as it is wide. Their level is a seventh value on a spring, and its light on the rim is drawn
+in every frame, because the rim moves with the glass.
+
+Whatever comes out of the middle by itself is measured in `views::unit`: the height of a pill, a little more on a wide screen and a
+little less on a narrow one. So size, rim, signs and letters go together. It arrives on a spring that does not swing (`retreat`).
+
+## What is news
+
+`panels/moments.rs` compares what a source says with what was known before. What was there before the first answer is no news, so
+nothing is announced at the start. One shows at a time, and the order is: volume, brightness and microphone, a notification, a timer
+that has ended, and then these. One that comes at a bad time is left out and not kept for later: while a panel or a notification is
+there, or over a film. The microphone answers a key, so it is a `Level` like the volume and shows over all of them.
 
 ## Threads
 
@@ -67,6 +85,10 @@ What cannot report by itself, such as the scale of a display or the health of th
 opens, after a change, and every few seconds while the battery, the network or the computer is looked at. A second graphics card that
 sleeps is only looked at from outside, because a question would wake it. Changes go through Omarchy's own tools, so they are kept
 where Omarchy keeps them. A Wi-Fi password goes to its tool through a pipe, never as a word of the command.
+
+Hyprland does not know of Omarchy's recorder, which takes the picture from the graphics driver. So `recorder.rs` watches the file in
+which Omarchy writes down the number of that process, and the kernel says when it ends. Of the clipboard's list only the two newest
+entries are read when it changes: one more on top means that something was copied, and anything else does not.
 
 ## Scrolling
 
@@ -106,7 +128,7 @@ switches one off when the other is on, while everything runs.
 - **Clipboard.** Omarchy's code goes on recording; only its window is replaced. One history, one writer. If we do not answer
   within 0.7 seconds, Omarchy's window opens.
 - **Menu.** We read Omarchy's menu file and name an entry; Omarchy runs it. Questions that tools ask stay in Omarchy's window.
-- **Volume and brightness.** Each change comes to us with its number, because we cannot see all of them ourselves: a screen with a
+- **Volume, brightness and microphone.** Each change comes to us with its number, because we cannot see all of them ourselves: a screen with a
   cable, or a volume that is raised in front of the output. If we answer `no`, or not within 0.4 seconds, Omarchy's display
   shows it, as it does everything else. The shell lets several copies of a plugin run at once. So a copy that somebody has made
   is noted in `osd-before`, off while we run, and its code is the one that ours goes on with.

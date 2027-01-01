@@ -99,6 +99,9 @@ margin = -1
 # What the pill shows. false for the volume or the brightness: Omarchy shows it in its own display.
 volume = true
 brightness = true
+# And what comes out of the middle for a few seconds when it has just happened. Leave out what you do not need. Without
+# "microphone" Omarchy shows that in its own display.
+moments = ["song", "headphones", "charger", "timer", "microphone", "recording", "keyboard", "calendar", "wifi", "copied"]
 wave = true
 
 focus_minutes = 25

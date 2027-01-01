@@ -136,6 +136,11 @@ impl Animated {
     pub fn set(&mut self, value: f32) {
         *self = Self { target: value, from: value, velocity: 0.0, instant: true, coast: None, ..*self };
     }
+    /// Be this fast from now on, and come back to the same place.
+    pub fn push(&mut self, now: Instant, speed: f32, spring: Spring) {
+        let (x, v) = self.at(now);
+        *self = Self { spring, from: x, velocity: v.max(speed), start: now, instant: false, coast: None, ..*self };
+    }
     /// Head for `target`, keeping position and velocity. Returns the starting velocity.
     pub fn go(&mut self, now: Instant, target: f32, spring: Option<Spring>) -> f32 {
         let Some(spring) = spring else {
@@ -198,7 +203,8 @@ impl Motion {
     pub fn panel(&self) -> Option<Spring> {
         self.spring(15.0, 0.78)
     }
-    /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
+    /// Shrinking back never overshoots: a bounce on the way out reads as a glitch. Neither does what comes out by itself: it comes
+    /// often, and somebody wants to read it.
     pub fn retreat(&self) -> Option<Spring> {
         self.spring(19.0, 1.0)
     }

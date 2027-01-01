@@ -111,6 +111,7 @@ impl State {
     }
     /// Something about the windows has changed.
     pub fn desk_told(&mut self, d: Desk) -> Vec<Effect> {
+        self.keyboard_news(d.keyboard.as_ref());
         self.desk = d;
         if !self.wins.on() {
             return vec![];

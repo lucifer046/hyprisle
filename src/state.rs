@@ -9,6 +9,7 @@ use crate::logic::quickadd;
 use crate::logic::stash::Sort;
 use crate::logic::store::{KeptTimer, OwnEvent, Todo};
 use crate::panels::clipboard::Clips;
+use crate::panels::moments::{Moment, News};
 use crate::panels::notifications::{Deck, Tab};
 use crate::panels::settings::{Page, Update};
 use crate::panels::start::Start;
@@ -318,8 +319,15 @@ pub struct Cover {
 /// Something the pill says for a moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Level {
-    Volume { value: f32, muted: bool },
+    Volume {
+        value: f32,
+        muted: bool,
+    },
     Light(f32),
+    /// The microphone hears nothing, or hears again.
+    Mic {
+        deaf: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -385,6 +393,10 @@ pub enum Pill {
     /// A notification.
     Note(u64),
     Toast,
+    /// Something that has just happened.
+    Moment(Moment),
+    /// The screen is recorded since then.
+    Recording(Instant),
     Timer,
     Media,
     /// Something in the calendar: when it starts, and what it is.
@@ -422,6 +434,7 @@ pub struct State {
     pub level: Option<(Level, Instant)>,
     pub timer: Option<Timer>,
     pub toast: Option<Toast>,
+    pub news: News,
     pub deck: Deck,
     pub tab: Tab,
     pub clips: Clips,
@@ -501,6 +514,7 @@ impl State {
             level: None,
             timer: None,
             toast: None,
+            news: News::default(),
             deck: Deck::default(),
             tab: Tab::Todos,
             clips: Clips::default(),
@@ -677,6 +691,10 @@ impl State {
             _ => self.rests(),
         }
     }
+    /// Does the middle pill hang from the edge of the screen? It does for everything that wants to be seen, and for a panel of its own.
+    pub fn hangs(&self) -> bool {
+        self.open.is_some_and(|p| self.host(p) == Isle::Pill) || matches!(self.pill(), Pill::Level(_) | Pill::Note(_) | Pill::Toast | Pill::Moment(_))
+    }
     /// What it shows apart from what only comes for a moment.
     pub fn rests(&self) -> Pill {
         match self.deck.front() {
@@ -688,6 +706,13 @@ impl State {
     pub fn below(&self) -> Pill {
         if self.toast.as_ref().is_some_and(|t| Instant::now() < t.until) {
             return Pill::Toast;
+        }
+        self.moment().map_or_else(|| self.calm(), Pill::Moment)
+    }
+    /// What is there when nothing wants to be seen: always a pill.
+    pub fn calm(&self) -> Pill {
+        if let Some(since) = self.records() {
+            return Pill::Recording(since);
         }
         if self.timer.is_some() {
             return Pill::Timer;
@@ -707,9 +732,10 @@ impl State {
             Duration::from_nanos(if t.counts_up() { 1_000_000_000 - part } else { part.max(1) }) + Duration::from_millis(2)
         });
         let song = self.track.as_ref().filter(|t| t.playing && t.duration > 0.0).map(|_| Duration::from_secs(1));
+        let recorded = self.records().filter(|_| !self.resting()).map(|t| Duration::from_nanos(1_000_000_000 - t.elapsed().subsec_nanos() as u64) + Duration::from_millis(2));
         let ends = [self.level.map(|l| l.1), self.toast.as_ref().map(|t| t.until), self.paused_at.map(|p| p + PAUSED), self.wins.due];
-        let ends = ends.into_iter().flatten().filter(|t| *t > now).chain(self.hides_next()).map(|t| t.saturating_duration_since(now) + Duration::from_millis(2));
-        ends.chain(seconds).chain(song).chain(self.deck.wakes()).min()
+        let ends = ends.into_iter().chain(self.news_next()).flatten().filter(|t| *t > now).chain(self.hides_next()).map(|t| t.saturating_duration_since(now) + Duration::from_millis(2));
+        ends.chain(seconds).chain(recorded).chain(song).chain(self.deck.wakes()).min()
     }
     /// The computer has slept for so long. The time of a timer went on.
     pub fn slept(&mut self, gone: Duration) {
@@ -726,6 +752,7 @@ impl State {
         let (wanted, slider) = match l {
             Level::Volume { .. } => (self.cfg.volume, matches!(self.open, Some(Panel::Quick | Panel::Sound))),
             Level::Light(_) => (self.cfg.brightness, self.open == Some(Panel::Quick) && self.light.is_some()),
+            Level::Mic { .. } => (self.cfg.tells("microphone"), self.open == Some(Panel::Sound)),
         };
         if wanted && self.open.is_none() {
             self.show_level(l);
@@ -734,6 +761,7 @@ impl State {
     }
     /// The song has changed, or what it does.
     pub fn play(&mut self, t: Option<Track>) {
+        self.song_news(t.as_ref());
         let plays = |t: &Option<Track>| t.as_ref().is_some_and(|t| t.playing);
         self.paused_at = match (plays(&self.track), plays(&t)) {
             (_, true) => None,
@@ -751,7 +779,8 @@ impl State {
         if self.day == self.today() {
             self.day = Date::of(now);
         }
-        self.now = now;
+        let before = std::mem::replace(&mut self.now, now);
+        self.time_news(before);
         self.show_wins();
         let mut done = self.deck.tick(now - self.ahead);
         let Some(t) = self.timer.take_if(|t| t.over()) else { return done };
@@ -808,6 +837,7 @@ impl State {
                 let mut done = self.act(Act::Close);
                 self.open = Some(p);
                 self.failed = None;
+                self.news.hush();
                 match p {
                     Panel::Home => {
                         self.day = self.today();

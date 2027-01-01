@@ -1,5 +1,5 @@
 //! The settings: pages at the left, rows at the right. Every change applies at once.
-use crate::config::STATUS;
+use crate::config::{MOMENTS, STATUS};
 use crate::draw::color::Color;
 use crate::draw::signs::{self, Cell, Set, Sign, SETS};
 use crate::draw::ui::{Kind, List, Ui};
@@ -766,6 +766,26 @@ fn pill(l: &mut Rows) {
     l.toggle("events", tr("What comes next"), tr("Ten minutes before something in your calendar"), cfg.events);
     l.toggle("volume", tr("Changes of the volume"), tr("In place of Omarchy's own display"), cfg.volume);
     l.toggle("brightness", tr("Changes of the brightness"), tr("In place of Omarchy's own display"), cfg.brightness);
+    l.section(tr("Pop-ups"));
+    for what in MOMENTS {
+        let (name, there) = match what {
+            "song" => (tr("Music"), cfg.music),
+            "headphones" => (tr("Headphones"), true),
+            "charger" => (tr("Charging"), true),
+            "timer" => (tr("Timer"), true),
+            "microphone" => (tr("Microphone"), true),
+            "recording" => (tr("Recording"), true),
+            "keyboard" => (tr("Keyboard language"), true),
+            "calendar" => (tr("Calendar"), cfg.events),
+            "wifi" => (tr("Wi-Fi"), true),
+            _ => (tr("Copied"), true),
+        };
+        // What the pill should say nothing about does not come out of it either.
+        if there {
+            let on = cfg.tells(what);
+            l.switch(name, "", on, Act::Set("moments", cfg.moments_with(what, !on)));
+        }
+    }
 }
 
 fn alerts(l: &mut Rows) {

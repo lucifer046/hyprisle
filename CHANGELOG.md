@@ -2,6 +2,16 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.5
+
+- When you change the volume or the brightness, the middle pill melts into the edge of the screen and becomes a round bowl. The light on its rim shows how much it is, and the number is large. Beyond 100 % the rim is lit a second time in another colour. It grows with the width of your screen
+- The microphone shows there too when you switch it off or on, and no longer in Omarchy's own display
+- New: what has just happened comes out of the middle for a few seconds. Another song, headphones with their charge, the charger, the last ten seconds of a timer, a recording with a button to stop it, another keyboard language, what starts in ten minutes and in one, a Wi-Fi network, and that something was copied, without its words. Each has a switch under Middle pill, and none of them comes over a film or a game
+- While the screen is recorded the middle pill shows for how long
+- A low battery is announced in red, with a button to save power, and a screenshot with a large picture
+- Whatever else comes out of the middle hangs from the edge of the screen too: notifications, a timer that has ended, and the home, clipboard, windows and settings panels
+- All of these are in the exact middle of the screen now. The pills beside them make room
+
 ## 0.2.4
 
 - Lists and panels scroll as fast as a page in the browser. With a touchpad they follow the fingers, roll on when these let go, and stop at a touch. The speed and the direction are those you have set for Hyprland, and a change counts at once

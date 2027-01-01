@@ -44,8 +44,10 @@ pub enum Told {
     /// Their paths, the pictures, and what is known about them.
     Small(Vec<(String, Image, Picture)>),
     Large(String, Option<Image>),
-    /// Something was copied, or thrown away.
+    /// The list is another one: something was copied, or thrown away.
     Changed,
+    /// Something was copied. What it is stays where it is.
+    Copied,
     /// Omarchy hands its shortcut on to us now.
     Ours(bool),
 }
@@ -71,8 +73,15 @@ pub fn watch(post: Post) -> Sender<Ask> {
             return;
         }
         let mut buffer = [0u8; 4096];
+        let mut top = top();
         while let Ok(all) = i.read_events_blocking(&mut buffer) {
-            if all.into_iter().any(|e| e.name.is_some_and(|n| n == "clipboard-history.json")) && changed.send(Msg::Clips(Told::Changed)).is_err() {
+            if !all.into_iter().any(|e| e.name.is_some_and(|n| n == "clipboard-history.json")) {
+                continue;
+            }
+            let new = self::top();
+            let copied = new.as_ref().zip(top.as_ref()).is_some_and(|(new, old)| on_top(old, new));
+            top = new.or(top);
+            if changed.send(Msg::Clips(Told::Changed)).is_err() || copied && changed.send(Msg::Clips(Told::Copied)).is_err() {
                 return;
             }
         }
@@ -119,6 +128,37 @@ fn answer(ask: Ask, post: &Post) {
 }
 
 // ---- reading ----
+
+/// The numbers of the two newest entries. The rest of the file is not even read.
+fn top() -> Option<Vec<u64>> {
+    match std::fs::File::open(file()) {
+        Ok(f) => first(std::io::BufReader::new(f)),
+        Err(e) => (e.kind() == std::io::ErrorKind::NotFound).then(Vec::new),
+    }
+}
+fn first(from: impl std::io::Read) -> Option<Vec<u64>> {
+    struct Top<'a>(&'a mut Vec<u64>);
+    impl<'a> serde::de::Visitor<'a> for Top<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a list")
+        }
+        fn visit_seq<A: serde::de::SeqAccess<'a>>(self, mut all: A) -> Result<(), A::Error> {
+            while let (true, Some(v)) = (self.0.len() < 2, all.next_element::<Value>()?) {
+                self.0.push(mark(&v));
+            }
+            Ok(())
+        }
+    }
+    let mut found = vec![];
+    let read = serde::de::Deserializer::deserialize_seq(&mut serde_json::Deserializer::from_reader(from), Top(&mut found));
+    // It complains about the entries that are left, and that is fine.
+    (read.is_ok() || found.len() == 2).then_some(found)
+}
+/// Whether something was put on top. When the newest one is thrown away, another one is on top as well, but nothing was copied.
+fn on_top(old: &[u64], new: &[u64]) -> bool {
+    !new.is_empty() && old.first() != new.first() && old.first() == new.get(1)
+}
 
 /// The entries as Omarchy keeps them. A file that is not there is an empty list.
 fn read() -> Option<Vec<Value>> {
@@ -263,6 +303,17 @@ mod tests {
     fn a_book_is_cut_and_counted() {
         let c = clip(&json!({"type": "text", "text": "ä".repeat(20_000)})).unwrap();
         assert!(c.chars == 20_000 && matches!(c.item.kind, StashKind::Text(t) if t.chars().count() == FAR));
+    }
+    #[test]
+    fn only_what_comes_on_top_was_copied() {
+        let of = |s: &str| first(s.as_bytes()).unwrap();
+        let (one, two, three) = (of(r#"["a"]"#), of(r#"["b", {"type": "text", "text": "a"}]"#), of(r#"["c", "b", "a"]"#));
+        assert!(one.len() == 1 && two[1] == one[0] && three.len() == 2);
+        assert!(on_top(&[], &one) && on_top(&one, &two) && on_top(&two, &three));
+        // Thrown away, all of them gone, and the same again.
+        assert!(!on_top(&three, &two) && !on_top(&one, &[]) && !on_top(&two, &two));
+        assert!(on_top(&three, &of(r#"["a", "c", "b"]"#)), "an old one that was copied again");
+        assert!(first(&b"[\"a"[..]).is_none() && first(&b"{}"[..]).is_none(), "half a file says nothing");
     }
     /// The plugin counts in JavaScript; these are its numbers.
     #[test]

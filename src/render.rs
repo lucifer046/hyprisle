@@ -179,7 +179,7 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
         }
     };
     type Make<'a> = (&'a str, &'a dyn Fn(&mut State));
-    let views: [Make; 57] = [
+    let views: [Make; 76] = [
         ("strip", &|_| {}),
         ("strip-music", &|st| music(st)),
         ("strip-music-keys", &|st| {
@@ -190,6 +190,62 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
         ("strip-ended", &|st| st.toast = Some(Toast { title: "Time is up".into(), body: "10m".into(), until: now + Duration::from_secs(60) })),
         ("strip-next", &|st| st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 480 }]),
         ("strip-volume", &|st| st.show_level(Level::Volume { value: 0.62, muted: false })),
+        ("strip-volume-muted", &|st| st.show_level(Level::Volume { value: 0.62, muted: true })),
+        ("strip-volume-loud", &|st| st.show_level(Level::Volume { value: 1.35, muted: false })),
+        ("strip-volume-full", &|st| st.show_level(Level::Volume { value: 1.0, muted: false })),
+        ("strip-brightness", &|st| st.show_level(Level::Light(0.35))),
+        ("strip-mic-off", &|st| st.show_level(Level::Mic { deaf: true })),
+        ("strip-mic-on", &|st| st.show_level(Level::Mic { deaf: false })),
+        ("strip-song", &|st| {
+            music(st);
+            let next = Track { title: "Arabesque No. 1".into(), ..st.track.clone().expect("it plays") };
+            st.play(Some(next));
+            st.cover = cover();
+        }),
+        ("strip-headphones", &|st| {
+            let on = st.bluetooth.clone();
+            st.bluetooth.devices.iter_mut().for_each(|d| d.connected = false);
+            st.bluetooth_told(on);
+        }),
+        ("strip-charger", &|st| {
+            let mut on = st.power.clone();
+            on.battery.as_mut().into_iter().for_each(|b| (b.plugged, b.charging) = (true, true));
+            st.power_told(on);
+        }),
+        ("strip-countdown", &|st| st.timer = Some(Timer { ends: now + Duration::from_millis(6900), ..Timer::new(600, false) })),
+        ("strip-recording", &|st| st.recording_told(Some(Duration::ZERO))),
+        ("strip-recorded", &|st| st.recording_told(Some(Duration::from_secs(83)))),
+        ("strip-language", &|st| {
+            st.desk.keyboard = Some("EN".into());
+            st.keyboard_news(Some(&"DE".to_string()));
+        }),
+        ("strip-calendar", &|st| {
+            st.own = vec![OwnEvent { title: "Dentist".into(), start: st.now + 600 }];
+            st.time_news(st.now - 1);
+        }),
+        ("strip-wifi", &|st| {
+            let on = std::mem::replace(&mut st.net, devices::Net { radio: Some(true), ..Default::default() });
+            st.net_told(on);
+        }),
+        ("strip-wifi-lost", &|st| st.show_lost("Lighthouse")),
+        ("strip-copied", &|st| st.copied()),
+        ("strip-battery-low", &|st| {
+            let n = Note {
+                app: "omarchy-action".into(),
+                name: "Omarchy".into(),
+                icon: "battery-caution".into(),
+                glyph: Some('\u{F140B}'),
+                title: "Battery is low".into(),
+                body: "10% left".into(),
+                ..Default::default()
+            };
+            st.arrive(n, Face::default());
+        }),
+        ("strip-screenshot", &|st| {
+            let b = |label: &str| Button { label: label.into(), deed: Deed::Run(vec![label.into()]) };
+            let n = Note { app: "omarchy-action".into(), name: "Omarchy".into(), title: "Screenshot saved".into(), buttons: vec![b("Open"), b("Edit")], ..Default::default() };
+            st.arrive(n, Face { picture: large_picture(), icon: None });
+        }),
         ("note", &|st| letters(st, false)),
         ("note-whole", &|st| {
             letters(st, false);

@@ -202,10 +202,19 @@ pub fn picture(p: &Path) -> Option<Image> {
     let bytes = std::fs::read(p).ok().filter(|b| b.len() < 32 << 20)?;
     square(&Image::from_encoded(Data::new_copy(&bytes))?)
 }
+/// All of a picture, as large as it is shown in a notification.
+pub fn view(p: &Path) -> Option<Image> {
+    let bytes = std::fs::read(p).ok().filter(|b| b.len() < 32 << 20)?;
+    let full = Image::from_encoded(Data::new_copy(&bytes))?;
+    let (w, h) = (full.width() as f32, full.height() as f32);
+    let k = (320.0 / w).min(200.0 / h).min(1.0);
+    let size = ((w * k).round().max(1.0) as i32, (h * k).round().max(1.0) as i32);
+    drawn(&full, skia_safe::Rect::from_wh(w, h), skia_safe::Rect::from_wh(size.0 as f32, size.1 as f32), size)
+}
 pub fn square(full: &Image) -> Option<Image> {
     let side = full.width().min(full.height());
     let cut = skia_safe::Rect::from_xywh(((full.width() - side) / 2) as f32, ((full.height() - side) / 2) as f32, side as f32, side as f32);
-    fit(full, cut, skia_safe::Rect::from_wh(SIDE as f32, SIDE as f32))
+    drawn(full, cut, skia_safe::Rect::from_wh(SIDE as f32, SIDE as f32), (SIDE as i32, SIDE as i32))
 }
 fn vector(bytes: &[u8]) -> Option<Image> {
     use resvg::{tiny_skia, usvg};
@@ -224,11 +233,11 @@ pub fn raw(rgba: &[u8], w: i32, h: i32, alpha: AlphaType) -> Option<Image> {
 fn small(full: &Image) -> Option<Image> {
     let (w, h) = (full.width() as f32, full.height() as f32);
     let k = SIDE as f32 / w.max(h);
-    fit(full, skia_safe::Rect::from_wh(w, h), skia_safe::Rect::from_xywh((SIDE as f32 - w * k) / 2.0, (SIDE as f32 - h * k) / 2.0, w * k, h * k))
+    drawn(full, skia_safe::Rect::from_wh(w, h), skia_safe::Rect::from_xywh((SIDE as f32 - w * k) / 2.0, (SIDE as f32 - h * k) / 2.0, w * k, h * k), (SIDE as i32, SIDE as i32))
 }
-fn fit(full: &Image, from: skia_safe::Rect, to: skia_safe::Rect) -> Option<Image> {
-    let side = SIDE as i32;
-    let mut s = skia_safe::surfaces::raster(&ImageInfo::new((side, side), ColorType::RGBA8888, AlphaType::Premul, None), None, None)?;
+/// This part of a picture, put there on a picture of this size.
+fn drawn(full: &Image, from: skia_safe::Rect, to: skia_safe::Rect, size: (i32, i32)) -> Option<Image> {
+    let mut s = skia_safe::surfaces::raster(&ImageInfo::new(size, ColorType::RGBA8888, AlphaType::Premul, None), None, None)?;
     let soft = skia_safe::SamplingOptions::new(skia_safe::FilterMode::Linear, skia_safe::MipmapMode::Linear);
     let from = Some((&from, skia_safe::canvas::SrcRectConstraint::Fast));
     s.canvas().draw_image_rect_with_sampling_options(full, from, to, soft, &skia_safe::Paint::default());

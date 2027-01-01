@@ -96,6 +96,8 @@ pub struct Config {
     /// Show changes of the volume and the brightness.
     pub volume: bool,
     pub brightness: bool,
+    /// What comes out of the middle pill for a few seconds when it has just happened.
+    pub moments: Vec<String>,
     /// Bars that dance to the music.
     pub wave: bool,
     pub focus_minutes: u32,
@@ -157,6 +159,7 @@ impl Default for Config {
             margin: -1,
             volume: true,
             brightness: true,
+            moments: MOMENTS.map(String::from).into(),
             wave: true,
             focus_minutes: 25,
             timers: vec![5, 10],
@@ -190,7 +193,18 @@ impl Config {
     }
     /// The list with this in it, or without. They are in the order of `STATUS`, whatever is in the file.
     pub fn status_with(&self, what: &str, on: bool) -> toml::Value {
-        STATUS.iter().filter(|s| if **s == what { on } else { self.shows(s) }).map(|s| toml::Value::from(*s)).collect::<Vec<_>>().into()
+        switched(&STATUS, &self.status, what, on)
+    }
+    pub fn moments_with(&self, what: &str, on: bool) -> toml::Value {
+        switched(&MOMENTS, &self.moments, what, on)
+    }
+    /// Is there anything that Omarchy should not show in its own display?
+    pub fn levels(&self) -> bool {
+        self.volume || self.brightness || self.tells("microphone")
+    }
+    /// Does it come out of the middle when this happens?
+    pub fn tells(&self, what: &str) -> bool {
+        self.moments.iter().any(|m| m == what)
     }
     pub fn shows(&self, what: &str) -> bool {
         self.status.iter().any(|s| s == what)
@@ -232,12 +246,18 @@ impl Config {
     }
 }
 
+fn switched(all: &[&str], now: &[String], what: &str, on: bool) -> toml::Value {
+    all.iter().filter(|s| if **s == what { on } else { now.iter().any(|n| n == *s) }).map(|s| toml::Value::from(*s)).collect::<Vec<_>>().into()
+}
+
+/// What can come out of the middle pill for a few seconds.
+pub const MOMENTS: [&str; 10] = ["song", "headphones", "charger", "timer", "microphone", "recording", "keyboard", "calendar", "wifi", "copied"];
 /// What there is for the pill at the right, in its order.
 pub const STATUS: [&str; 12] = ["weather", "keyboard", "microphone", "network", "bluetooth", "sound", "display", "battery", "percent", "quick", "date", "clock"];
 /// Settings that are a number between two ends, and in which steps a slider sets them.
 pub const AMOUNTS: [(&str, f32, f32, f32); 5] = [("glass", 0.3, 0.95, 0.01), ("shadows", 0.0, 100.0, 5.0), ("corners", 0.0, 100.0, 5.0), ("gap", 2.0, 20.0, 1.0), ("line_seconds", 1.0, 10.0, 1.0)];
 /// All settings by their names.
-pub const KEYS: [&str; 52] = [
+pub const KEYS: [&str; 53] = [
     "language",
     "name",
     "style",
@@ -285,6 +305,7 @@ pub const KEYS: [&str; 52] = [
     "margin",
     "volume",
     "brightness",
+    "moments",
     "wave",
     "focus_minutes",
     "timers",

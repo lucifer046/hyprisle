@@ -2,6 +2,7 @@
 pub mod agents;
 pub mod clipboard;
 pub mod device;
+pub mod moments;
 pub mod notifications;
 pub mod quick;
 pub mod settings;

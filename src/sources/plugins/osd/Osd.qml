@@ -1,8 +1,8 @@
-// Shows changes of the volume and the brightness in Hyprisle.
+// Shows changes of the volume and the brightness in Hyprisle, and whether the microphone is on.
 //
 // This takes the place of omarchy.osd inside of the shell, but it runs that very same code, or the copy of it that somebody has
-// made for themselves: whatever is no volume and no brightness, such as the microphone, the touchpad or a program that starts,
-// is still shown there. Should Hyprisle not answer, or say that it cannot be seen there now, so are these two.
+// made for themselves: whatever is none of these three, such as the touchpad or a program that starts, is still shown there.
+// Should Hyprisle not answer, or say that it cannot be seen there now, so are they.
 //
 // Hyprisle writes this file. A change here is overwritten the next time it starts.
 import QtQuick
@@ -55,8 +55,11 @@ Item {
   // As Hyprisle wants to hear it, or nothing if this is something else.
   function level(p) {
     var value = p.value === undefined || p.value === null || p.value === "" ? NaN : Number(p.value)
-    if (p.message || !isFinite(value)) return ""
     var icon = String(p.icon || "").toLowerCase(), sign = icon.codePointAt(0)
+    // That there is no microphone at all comes with another name, and is a message like any other.
+    var mic = /^mic(rophone)?(-muted)?$/.exec(icon)
+    if (mic) return "mic\t" + (mic[2] ? 1 : 0)
+    if (p.message || !isFinite(value)) return ""
     if (icon === "brightness" || icon === "display") return "light\t" + value * 100 / (Number(p.max) || 100)
     var off = /^(volume-)?muted?$/.test(icon) || mute.indexOf(sign) >= 0
     // It may go beyond 100, and is in percent whatever the end of the bar is.

@@ -275,6 +275,8 @@ fn carry_out(c: &Connection, a: Ask, post: &Post) {
     };
     let _ = post.send(Msg::Asked(what, failed));
 }
+/// The mode that saves power.
+pub const SAVER: &str = "power-saver";
 /// What is busy while devices are looked for.
 pub const SCAN: &str = "scan";
 fn near(t: &str) -> Vec<Device> {

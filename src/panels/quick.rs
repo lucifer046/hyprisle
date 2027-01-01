@@ -125,7 +125,7 @@ pub fn more(ui: &mut Ui, a: &mut Rect, label: &str, kind: &str) {
 }
 pub fn mode(m: &str) -> (Sign, &'static str) {
     match m {
-        "power-saver" => (Sign::Saver, tr("Power saver")),
+        crate::sources::devices::SAVER => (Sign::Saver, tr("Power saver")),
         "performance" => (Sign::Fast, tr("Performance")),
         _ => (Sign::Balanced, tr("Balanced")),
     }
@@ -189,7 +189,7 @@ fn quick(ui: &mut Ui, mut a: Rect) {
     ];
     let second = [
         (Sign::Picker, tr("Colour picker"), false, Act::Run(PICKER)),
-        (Sign::Record, tr("Record"), st.desk.cast, if st.desk.cast { Act::Run(&["omarchy-capture-screenrecording", "--stop-recording"]) } else { Act::OmarchyMenu("trigger.capture.screenrecord") }),
+        (Sign::Record, tr("Record"), st.recorded(), if st.recorded() { Act::Run(super::moments::STOP) } else { Act::OmarchyMenu("trigger.capture.screenrecord") }),
         (Sign::Theme, tr("Look"), false, Act::OmarchyMenu("style")),
         (Sign::Update, tr("Update"), s.update, Act::Run(UPDATE)),
     ];

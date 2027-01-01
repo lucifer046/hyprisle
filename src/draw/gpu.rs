@@ -98,7 +98,10 @@ impl Gpu {
         egl.swap_interval(display, 0)?;
         let find = |name: &str| egl.get_proc_address(name).map_or(std::ptr::null(), |f| f as *const c_void);
         let interface = gl::Interface::new_load_with(find).ok_or("OpenGL is not complete")?;
-        let mut skia = direct_contexts::make_gl(interface, None).ok_or("Skia cannot use this OpenGL")?;
+        // For free forms Skia would take pictures with several values for each point, which are 80 MB and more.
+        let mut how = gpu::ContextOptions::new();
+        how.internal_multisample_count = 0;
+        let mut skia = direct_contexts::make_gl(interface, Some(&how)).ok_or("Skia cannot use this OpenGL")?;
         skia.set_resource_cache_limit(CACHE);
         let can = egl.query_string(Some(display), egl::EXTENSIONS)?.to_string_lossy().into_owned();
         let swap = ["KHR", "EXT"].into_iter().filter(|s| can.contains(&format!("EGL_{s}_swap_buffers_with_damage"))).find_map(|s| egl.get_proc_address(&format!("eglSwapBuffersWithDamage{s}")));

@@ -20,6 +20,8 @@ pub enum Deed {
     Run(Vec<String>),
     /// Tell the sender which of its own buttons it was.
     Reply(String),
+    /// Use less power.
+    SavePower,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Button {
@@ -76,6 +78,17 @@ impl Note {
     /// somebody has just asked for. Others also say of themselves that they are critical, to be seen.
     pub fn through(&self) -> bool {
         self.app == OMARCHY || self.app == SCRIPT && self.urgency == 2 || !self.code.is_empty()
+    }
+    /// Omarchy's word that the battery is low. It is sent like any other.
+    pub fn low_battery(&self) -> bool {
+        self.app == OMARCHY && self.icon == "battery-caution"
+    }
+    pub fn warns(&self) -> bool {
+        self.urgency == 2 || self.low_battery()
+    }
+    /// Its picture is a screenshot or a recording that Omarchy has just saved, and not the face of somebody.
+    pub fn pictured(&self) -> bool {
+        self.app == OMARCHY && self.buttons.iter().any(|b| matches!(b.deed, Deed::Run(_)))
     }
     /// Nobody looks back at it.
     pub fn passing(&self) -> bool {
@@ -246,7 +259,7 @@ fn understand(v: &Value, book: &mut apps::Book) -> Vec<Told> {
     if v["note"].is_object() {
         let (mut n, icon_name) = read(&v["note"]);
         let picture = local(text(&v["note"]["picture"])).and_then(|p| {
-            let i = apps::picture(&p);
+            let i = if n.pictured() { apps::view(&p) } else { apps::picture(&p) };
             if p.starts_with(pictures()) {
                 let _ = std::fs::remove_file(&p);
             }

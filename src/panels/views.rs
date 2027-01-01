@@ -6,6 +6,7 @@ use crate::draw::{rect, Rect};
 use crate::logic::date::{clock, countdown, minutes, Date};
 use crate::logic::i18n::{capital, long_date, month_year, tr, weekday_alone, weekday_short};
 use crate::logic::quickadd;
+use crate::panels::moments::{self, What};
 use crate::panels::notifications::Tab;
 use crate::sources::notes::{Face, Note};
 use crate::state::{Act, Cmd, Field, Level, Pill, Slide, State, Timer};
@@ -32,32 +33,37 @@ const EVENTS: usize = 3;
 
 // ---------- the pill ----------
 
+/// What everything that comes out of the middle is measured in: the height of a pill on a screen of 1440 units. The pills are as
+/// high on every screen, so this follows the width only half the way.
+pub fn unit(st: &State) -> f32 {
+    PILL_H * (st.wide / 1440.0).sqrt().clamp(0.85, 1.25)
+}
+/// The round glass for the volume and the brightness. Above it there is the margin of the strip.
+pub fn bowl_size(st: &State) -> (f32, f32) {
+    let u = unit(st);
+    ((6.0 * u).round(), (3.5 * u).round())
+}
+
 pub fn pill_size(st: &State, fonts: &Fonts) -> (f32, f32) {
     if let Some(n) = note_of(st) {
         return note_size(st, fonts, n);
     }
-    let h = pill_height(st);
-    let mut f = Flow { ui: None, fonts, x: 0.0, h };
-    pill(&mut f, st);
-    (f.x.ceil(), h)
+    match st.pill() {
+        Pill::Level(Level::Mic { deaf }) => moments::size(st, fonts, &What::Mic { deaf }),
+        Pill::Level(_) => bowl_size(st),
+        Pill::Moment(m) => moments::size(st, fonts, &What::Moment(&m)),
+        Pill::Toast => flat(st, fonts, &Pill::Toast, TOAST_H),
+        what => flat(st, fonts, &what, PILL_H),
+    }
 }
-/// How large it is apart from a notification: that grows out of it and goes back into it.
+/// How large it is when it does not hang there: whatever wants to be seen grows out of that and goes back into it.
 pub fn rest_size(st: &State, fonts: &Fonts) -> (f32, f32) {
-    if note_of(st).is_none() {
-        return pill_size(st, fonts);
-    }
-    let what = st.below();
-    let h = if what == Pill::Toast { TOAST_H } else { PILL_H };
-    let mut f = Flow { ui: None, fonts, x: 0.0, h };
-    says(&mut f, st, &what, 0.0);
-    (f.x.ceil(), h)
+    flat(st, fonts, &st.calm(), PILL_H)
 }
-fn pill_height(st: &State) -> f32 {
-    if st.pill() == Pill::Toast {
-        TOAST_H
-    } else {
-        PILL_H
-    }
+fn flat(st: &State, fonts: &Fonts, what: &Pill, h: f32) -> (f32, f32) {
+    let mut f = Flow { ui: None, fonts, x: 0.0, h };
+    says(&mut f, st, what);
+    (f.x.ceil(), h)
 }
 pub fn draw_pill(ui: &mut Ui) {
     let st = ui.st;
@@ -65,26 +71,36 @@ pub fn draw_pill(ui: &mut Ui) {
     if let Some(n) = note_of(st) {
         return draw_note(ui, n);
     }
-    ui.spot(area, None, Act::Toggle);
+    let what = st.pill();
+    match &what {
+        Pill::Level(Level::Mic { deaf }) => return moments::draw(ui, &What::Mic { deaf: *deaf }),
+        Pill::Moment(m) => return moments::draw(ui, &What::Moment(m)),
+        _ => _ = ui.spot(area, None, Act::Toggle),
+    }
+    if let Pill::Level(l) = what {
+        return bowl(ui, l);
+    }
     let fonts = ui.p.fonts;
-    pill(&mut Flow { ui: Some(ui), fonts, x: 0.0, h: pill_height(st) }, st);
+    says(&mut Flow { ui: Some(ui), fonts, x: 0.0, h: area.h }, st, &what);
 }
-
-fn pill(f: &mut Flow, st: &State) {
-    let now = st.pill();
-    // What comes up only for a moment stays as wide as what was there, as far as it can.
-    let wide = if matches!(now, Pill::Level(_)) {
-        let mut below = Flow { ui: None, fonts: f.fonts, x: 0.0, h: f.h };
-        // The volume does not need as much room as a notification.
-        says(&mut below, st, &st.below(), 0.0);
-        below.x.ceil()
-    } else {
-        0.0
+/// The volume or the brightness. The light runs along the rim, and `scene.rs` draws that: it moves.
+fn bowl(ui: &mut Ui, l: Level) {
+    let c = ui.c;
+    let (sign, v, col) = match l {
+        Level::Volume { muted: true, .. } => (Sign::Mute, 0.0, c.accent),
+        Level::Volume { value, .. } => (Sign::Sound(value), value, c.accent),
+        Level::Light(v) => (Sign::Sun, v, c.warn),
+        Level::Mic { .. } => return,
     };
-    says(f, st, &now, wide);
+    ui.out.level = Some((v, col, c.warn));
+    let (a, u) = (ui.p.area(), unit(ui.st));
+    // Three digits need more room, and the rim is near.
+    let size = if v < 0.995 { 0.95 } else { 0.8 } * u;
+    ui.sign(sign, rect(a.x, 0.5 * u, a.w, 0.72 * u), 0.67 * u, if sign == Sign::Mute { c.dim } else { c.text });
+    ui.center(&format!("{:.0}%", v * 100.0), rect(a.x, 1.42 * u, a.w, 1.2 * u), size, 600, c.text);
 }
 
-fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
+fn says(f: &mut Flow, st: &State, what: &Pill) {
     let c = st.pal;
     match what {
         // The clock is in the pill at the right, so this one says where you are.
@@ -174,8 +190,9 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             f.add(24.0, |ui, r| ui.icon_button(r.center(24.0, 24.0), if t.paused.is_some() { Sign::Play } else { Sign::Pause }, Act::TimerPause));
             f.gap(5.0);
         }
-        // It has a view of its own.
-        Pill::Note(_) => {}
+        // They have views of their own.
+        Pill::Note(_) | Pill::Level(_) | Pill::Moment(_) => {}
+        Pill::Recording(since) => moments::recording(f, st, *since),
         Pill::Toast => {
             let Some(t) = &st.toast else { return };
             f.gap(16.0);
@@ -205,34 +222,15 @@ fn says(f: &mut Flow, st: &State, what: &Pill, wide: f32) {
             f.text(&if min > 0 { tr("in {}").replace("{}", &format!("{min} {}", tr("min"))) } else { tr("now").to_string() }, 12.0, 400, c.dim);
             f.gap(18.0);
         }
-        Pill::Level(l) => {
-            let (sign, v) = match *l {
-                Level::Volume { muted: true, .. } => (Sign::Mute, 0.0),
-                Level::Volume { value, .. } => (Sign::Sound(value), value),
-                Level::Light(v) => (Sign::Sun, v),
-            };
-            f.gap(16.0);
-            f.add(17.0, |ui, r| ui.sign(sign, r, 16.5, c.text));
-            f.gap(12.0);
-            let number = f.wide("100%", 12.5, 600);
-            let room = wide - f.x - 28.0 - number;
-            f.add(if room < 80.0 { 130.0 } else { room }, |ui, r| {
-                let b = rect(r.x, r.cy() - 2.5, r.w, 5.0);
-                ui.p.fill(b, 2.5, c.track);
-                if v > 0.0 {
-                    ui.p.fill(rect(b.x, b.y, (b.w * v.min(1.0)).max(5.0), b.h), 2.5, c.accent);
-                }
-            });
-            f.gap(12.0);
-            f.add(number, |ui, r| ui.text(&format!("{:.0}%", v * 100.0), r, 12.5, 600, c.text));
-            f.gap(16.0);
-        }
     }
 }
 
 // ---------- a notification ----------
 
 const NOTE: f32 = 384.0;
+const FACE: f32 = 38.0;
+/// The largest picture of a screenshot.
+const SHOT: (f32, f32) = (136.0, 84.0);
 /// Where its words begin, and how wide they may be.
 const WORDS: f32 = 66.0;
 const ROOM: f32 = NOTE - WORDS - 18.0;
@@ -257,15 +255,24 @@ fn lines(st: &State) -> usize {
     }
 }
 fn note_size(st: &State, fonts: &Fonts, n: &Note) -> (f32, f32) {
-    let body = if n.body.is_empty() { 0.0 } else { fonts.lines(&n.body, 12.5, ROOM, lines(st)).0.ceil() + 2.0 };
+    let shot = shot(st, n);
+    let room = ROOM - shot.map_or(0.0, |s| s.0 - FACE);
+    let body = if n.body.is_empty() { 0.0 } else { fonts.lines(&n.body, 12.5, room, lines(st)).0.ceil() + 2.0 };
     let keys = if n.buttons.is_empty() { 0.0 } else { 8.0 + BUTTON };
-    (NOTE, (TOP + body + keys + 13.0).max(TOAST_H))
+    (NOTE, (TOP + body + keys + 13.0).max(TOAST_H).max(shot.map_or(0.0, |s| s.1 + 26.0)))
+}
+/// How large the picture of a screenshot or a recording is shown: there it is what matters.
+fn shot(st: &State, n: &Note) -> Option<(f32, f32)> {
+    let i = st.deck.faces.get(&n.key).filter(|_| n.pictured())?.picture.as_ref()?;
+    let (w, h) = (i.width() as f32, i.height() as f32);
+    let k = (SHOT.0 / w).min(SHOT.1 / h);
+    Some(((w * k).round().max(FACE), (h * k).round().max(FACE)))
 }
 /// Who it is from: the picture that came along with the icon of the program at its corner, or one of the two, or a sign.
 fn face(ui: &Ui, n: &Note, r: Rect) {
     let none = Face::default();
     let f = ui.st.deck.faces.get(&n.key).unwrap_or(&none);
-    let col = if n.urgency == 2 { ui.c.bad } else { ui.c.accent };
+    let col = if n.warns() { ui.c.bad } else { ui.c.accent };
     match (&f.picture, &f.icon, n.glyph) {
         (Some(p), icon, _) => {
             ui.p.image(p, r, r.h * 0.32);
@@ -290,8 +297,18 @@ fn draw_note(ui: &mut Ui, n: &Note) {
     let away = Some(Act::NoteAway(n.key));
     let s = ui.spot(a, None, Act::Note(n.key));
     (s.alt, s.middle) = (away.clone(), away);
-    face(ui, n, rect(15.0, 13.0, 38.0, 38.0));
-    let mut top = rect(WORDS, 9.0, a.w - WORDS - 9.0, 24.0);
+    let wide = match shot(st, n).zip(st.deck.faces.get(&n.key).and_then(|f| f.picture.as_ref())) {
+        Some(((w, h), i)) => {
+            ui.p.image(i, rect(15.0, 13.0, w, h), 9.0);
+            w - FACE
+        }
+        None => {
+            face(ui, n, rect(15.0, 13.0, FACE, FACE));
+            0.0
+        }
+    };
+    let (words, room) = (WORDS + wide, ROOM - wide);
+    let mut top = rect(words, 9.0, a.w - words - 9.0, 24.0);
     ui.icon_button(top.cut_right(26.0).center(26.0, 26.0), Sign::Close, Act::NoteAway(n.key));
     let behind = st.deck.shown().saturating_sub(1);
     if behind > 0 {
@@ -304,12 +321,12 @@ fn draw_note(ui: &mut Ui, n: &Note) {
         ui.spot(r, Some(10.0), Act::Notes);
     }
     let who = if n.name.is_empty() { tr("Notifications") } else { &n.name };
-    ui.text(who, rect(top.x, 11.0, top.w - 6.0, 17.0), 11.5, 400, if n.urgency == 2 { c.bad } else { c.dim });
-    ui.text(if n.title.is_empty() { who } else { &n.title }, rect(WORDS, 28.0, ROOM, 20.0), 13.5, 600, c.text);
+    ui.text(who, rect(top.x, 11.0, top.w - 6.0, 17.0), 11.5, 400, if n.warns() { c.bad } else { c.dim });
+    ui.text(if n.title.is_empty() { who } else { &n.title }, rect(words, 28.0, room, 20.0), 13.5, 600, c.text);
     if !n.body.is_empty() {
-        ui.p.lines(&n.body, rect(WORDS, TOP, ROOM, a.h), 12.5, lines(st), c.dim);
+        ui.p.lines(&n.body, rect(words, TOP, room, a.h), 12.5, lines(st), c.dim);
     }
-    keys(ui, n, rect(WORDS, a.h - 13.0 - BUTTON, ROOM, BUTTON));
+    keys(ui, n, rect(words, a.h - 13.0 - BUTTON, room, BUTTON));
 }
 /// Its buttons, next to each other and all in there.
 fn keys(ui: &mut Ui, n: &Note, mut r: Rect) {
@@ -338,14 +355,14 @@ fn greeting(st: &State) -> String {
         format!("{says}, {}", st.cfg.name)
     }
 }
-fn kind(t: &Timer) -> &'static str {
+pub fn kind(t: &Timer) -> &'static str {
     match t {
         t if t.focus => tr("Focus"),
         t if t.counts_up() => tr("Stopwatch"),
         _ => tr("Timer"),
     }
 }
-fn cover(ui: &Ui, r: Rect, radius: f32) {
+pub fn cover(ui: &Ui, r: Rect, radius: f32) {
     match &ui.st.cover {
         Some(k) => ui.p.image(&k.image, r, radius),
         None => {
@@ -743,7 +760,11 @@ mod tests {
         let fonts = Fonts::new("");
         let idle = pill_size(&st, &fonts);
         st.show_level(Level::Volume { value: 0.4, muted: false });
-        assert!(pill_size(&st, &fonts).0 >= idle.0);
+        assert_eq!((pill_size(&st, &fonts), rest_size(&st, &fonts)), (bowl_size(&st), idle));
+        // It goes with the screen, but not all the way.
+        let on = |wide| bowl_size(&State { wide, ..state() });
+        assert!(on(1024.0) < on(1440.0) && on(1440.0) < on(2560.0) && on(2560.0).0 < 1.3 * on(1440.0).0);
+        assert_eq!(on(1440.0), (6.0 * PILL_H, 3.5 * PILL_H));
         st.level = None;
         st.play(Some(song(true)));
         let small = pill_size(&st, &fonts).0;

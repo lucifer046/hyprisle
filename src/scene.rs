@@ -22,8 +22,13 @@ use std::time::{Duration, Instant};
 pub const BANDS: usize = 5;
 /// Room below the tallest view, for its shadow and for a spring that goes a little too far.
 const ROOM: f32 = glass::REACH + 14.0;
+/// How round what hangs from the edge is at the bottom, unless it is the bowl: that is half a circle.
 const PANEL_RADIUS: f32 = 28.0;
 const PILL_RADIUS: f32 = 24.0;
+/// The shoulders of what hangs reach over to the pills beside it, but by then they are thin.
+const SHOULDER: f32 = glass::SHOULDER * 0.6;
+/// Where the level runs inside of the bowl: how far from its sides, from where, and how thick. In parts of its width.
+const RIM: (f32, f32, f32) = (0.065, 0.08, 0.036);
 /// Between the strip and the sides of the screen.
 const GAP: f32 = 8.0;
 /// How long the caret is on, and then off.
@@ -39,9 +44,10 @@ pub fn height(margin: f32, screen: f32) -> f32 {
     (views::TALLEST + margin + ROOM).min(screen - 40.0).ceil()
 }
 
-/// How tall it is without a panel: there is room for a timer that has ended, and for the shadow.
-pub fn low(margin: f32) -> f32 {
-    (views::TOAST_H + margin + glass::REACH + 7.0).ceil()
+/// How tall it is without a panel: there is room for the bowl, also while a key is held, and for its shadow. Another size for each
+/// press of a key would take three times the memory for some seconds.
+pub fn low(st: &State) -> f32 {
+    (views::bowl_size(st).1 * 1.05 + st.cfg.margin as f32 + glass::REACH + 12.0).ceil()
 }
 
 /// A view that has been drawn: replayed in every frame, so nothing is laid out while things move.
@@ -139,6 +145,9 @@ pub struct Scene {
     /// How much there is of the line that stays while the strip is away, and how bright all of it is.
     line: Animated,
     light: Animated,
+    /// How far the volume or the brightness reaches along the rim, and which of their changes has been seen.
+    rim: Animated,
+    told: Option<Instant>,
     /// The strip was away the last time.
     was_away: bool,
     /// It has been laid out before.
@@ -168,13 +177,16 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn new(st: State, scale: f32, width: f32, now: Instant) -> Scene {
+    pub fn new(mut st: State, scale: f32, width: f32, now: Instant) -> Scene {
+        st.wide = width;
         let mut s = Scene {
             items: vec![],
             shadow: Shadow::new(scale, strength(&st)),
             width,
             line: Animated::new(0.0),
             light: Animated::new(1.0),
+            rim: Animated::new(0.0),
+            told: None,
             was_away: false,
             begun: false,
             scrolls: HashMap::new(),
@@ -219,8 +231,8 @@ impl Scene {
         let (away, corners) = (self.st.tucked(), self.st.cfg.corners.clamp(0, 100) as f32 / 100.0);
         // Out of the way it goes over the edge, and the one in the middle becomes the line.
         let beyond = |id: Isle, r: Rect| match id {
-            Isle::Pill => Shape { rect: self.st.line(), radius: LINE.1 / 2.0 },
-            _ => Shape { rect: r.offset(0.0, -r.bottom() - 6.0), radius: (r.h / 2.0).min(PILL_RADIUS) * corners },
+            Isle::Pill => Shape::new(self.st.line(), LINE.1 / 2.0),
+            _ => Shape::new(r.offset(0.0, -r.bottom() - 6.0), (r.h / 2.0).min(PILL_RADIUS) * corners),
         };
         for i in self.items.iter_mut().filter(|i| !row.iter().any(|r| r.0 == i.id) && !i.going()) {
             i.there.go(now, 0.0, self.motion.retreat());
@@ -239,10 +251,26 @@ impl Scene {
             }
         }
         let back = std::mem::replace(&mut self.was_away, away);
+        let hangs = self.st.hangs();
+        let pressed = self.st.level.map(|l| l.1).filter(|t| self.told.replace(*t) != Some(*t)).is_some();
         for (id, r) in &row {
             let panel = host.filter(|h| h.0 == *id).map(|h| h.1);
             let page = record(&self.st, &self.fonts, *id, panel, form, (r.w, r.h));
-            let to = Shape { rect: *r, radius: corners * if panel.is_some() { PANEL_RADIUS } else { (r.h / 2.0).min(PILL_RADIUS) } };
+            let bowl = page.out.level.map(|l| l.0);
+            let to = match *id {
+                // It is round whatever the corners are: its rim is the level.
+                Isle::Pill if bowl.is_some() => Shape { rect: *r, radius: r.w / 2.0, hang: 1.0 },
+                Isle::Pill if hangs => Shape { rect: *r, radius: corners * PANEL_RADIUS, hang: 1.0 },
+                _ => Shape::new(*r, corners * if panel.is_some() { PANEL_RADIUS } else { (r.h / 2.0).min(PILL_RADIUS) }),
+            };
+            if let Some(v) = bowl {
+                if !self.items.iter().any(|i| i.id == *id && i.page.out.level.is_some()) {
+                    self.rim.set(if first { v } else { 0.0 });
+                }
+                if self.rim.target() != v {
+                    self.rim.go(now, v, self.motion.feedback());
+                }
+            }
             let Some(item) = self.items.iter_mut().find(|i| i.id == *id) else {
                 let mut i = Item::new(*id, page, if back { beyond(*id, *r) } else { to }, now);
                 if back {
@@ -257,8 +285,12 @@ impl Scene {
             };
             let from = item.glass.target();
             // Those that only make room do it as fast as the one that needs it.
-            let on = if r.h > from.rect.h || (self.st.open.is_some() && r.h == from.rect.h) { self.motion.panel() } else { self.motion.retreat() };
+            let on = if self.st.open.is_some() && r.h >= from.rect.h { self.motion.panel() } else { self.motion.retreat() };
             item.glass.move_to(to, on, now);
+            // The first time it grows, which says enough.
+            if pressed && bowl.is_some() && item.page.out.level.is_some() {
+                item.glass.kick(self.motion.retreat(), now);
+            }
             if item.going() {
                 item.there.go(now, 1.0, self.motion.follow());
             }
@@ -317,6 +349,7 @@ impl Scene {
     pub fn alive(&self, now: Instant) -> bool {
         !self.line.settled(now)
             || !self.light.settled(now)
+            || !self.rim.settled(now)
             || self.items.iter().any(|i| i.alive(now, &self.motion))
             || self.scrolls.values().any(|a| !a.settled(now))
             || self.hops.values().any(|t| now.saturating_duration_since(*t) < self.hop())
@@ -347,10 +380,7 @@ impl Scene {
     }
     /// Where glass is right now, as it can be seen: for the blur behind it.
     pub fn shapes(&self, now: Instant) -> Vec<Shape> {
-        let one = |i: &Item| {
-            let (s, k) = (i.glass.shape(now), i.glass.scale(now));
-            Shape { rect: Rect::center(&s.rect, s.rect.w * k, s.rect.h * k), radius: s.radius * k }
-        };
+        let one = |i: &Item| i.glass.shape(now).scaled(i.glass.scale(now));
         self.items.iter().filter(|i| i.there.value(now) > 0.35).map(one).collect()
     }
     /// Where it is headed: for clicks.
@@ -399,7 +429,7 @@ impl Scene {
             return;
         }
         if there < 1.0 {
-            canvas.save_layer_alpha_f(sk(s.rect.inset(-glass::REACH, -glass::REACH - 6.0)), there);
+            canvas.save_layer_alpha_f(sk(s.body().inset(-glass::REACH, -glass::REACH - 6.0)), there);
         }
         let t = i.fading(now, &self.motion);
         // First the old one goes, then the new one comes.
@@ -410,16 +440,32 @@ impl Scene {
                 a if a <= 0.0 => {}
                 a if a >= 1.0 => draw(),
                 a => {
-                    c.save_layer_alpha_f(sk(s.rect), a);
+                    c.save_layer_alpha_f(sk(s.body()), a);
                     draw();
                     c.restore();
                 }
             };
+            let whole = |p: &Page, live: bool| {
+                let Some((_, col, over)) = p.out.level else { return self.page(c, i, p, place(p), now, live) };
+                // The sign and the number grow with the bowl, or they would lie on its rim while it is still flat.
+                let k = s.rect.h / p.size.1;
+                c.save();
+                c.translate((s.rect.cx(), s.rect.y)).scale((k, k));
+                self.page(c, i, p, (-p.size.0 / 2.0, 0.0), now, live);
+                c.restore();
+                let (v, p, w) = (self.rim.value(now), &self.st.pal, p.size.0);
+                let rim = (RIM.0 * w, RIM.1 * w, RIM.2 * w);
+                s.trail(c, rim, 1.0, p.panel.1.alpha(1.0).mix(p.track.alpha(1.0), p.track.a));
+                // What is beyond all of it runs over it again. Less than this is nothing, or the spring would leave a dot there.
+                for (v, col) in [(v, col), (v - 1.0, over)].into_iter().filter(|x| x.0 > 0.004) {
+                    s.trail(c, rim, v, col);
+                }
+            };
             if let Some(old) = &i.old {
-                layer(1.0 - t / part, &|| self.page(c, i, old, place(old), now, false));
+                layer(1.0 - t / part, &|| whole(old, false));
             }
             let alpha = if i.old.is_some() { ((t - part) / (1.0 - part)).clamp(0.0, 1.0) } else { 1.0 };
-            layer(alpha, &|| self.page(c, i, &i.page, place(&i.page), now, true));
+            layer(alpha, &|| whole(&i.page, true));
             for b in &i.blooms {
                 self.bloom(c, b, s.rect, now);
             }
@@ -523,7 +569,7 @@ impl Scene {
 
     /// The pill under a place on the surface. A panel comes first.
     fn item_at(&self, x: f32, y: f32) -> Option<usize> {
-        let hit = |i: &&(usize, &Item)| !i.1.going() && i.1.glass.target().rect.contains(x, y);
+        let hit = |i: &&(usize, &Item)| !i.1.going() && i.1.glass.target().body().contains(x, y);
         let all: Vec<(usize, &Item)> = self.items.iter().enumerate().collect();
         let tallest = all.iter().filter(hit).max_by(|a, b| a.1.page.size.1.total_cmp(&b.1.page.size.1));
         tallest.map(|i| i.0)
@@ -533,7 +579,8 @@ impl Scene {
         let at = self.item_at(x, y)?;
         let i = &self.items[at];
         let o = i.origin();
-        let (x, y) = (x - o.0, y - o.1);
+        // At the edge of the screen it is the same as a little below it, or one would have to aim.
+        let (x, y) = (x - o.0, (y - o.1).max(0.0));
         for (l, r, _, _, spots) in i.page.lists.iter().rev() {
             if r.contains(x, y) {
                 if self.rolls == Some(*l) {
@@ -1004,45 +1051,52 @@ fn strength(st: &State) -> f32 {
 /// Where every pill goes, and how much of them there is room for. A panel stands where its pill was, as far as the screen
 /// allows it, and the others move only as far as they have to.
 fn layout(st: &State, fonts: &Fonts, width: f32) -> (Form, Vec<(Isle, Rect)>) {
-    // A notification is like a small panel: only what is in its way moves.
-    let note = || views::note_of(st).map(|_| (Isle::Pill, views::pill_size(st, fonts)));
-    let host = st.open.map(|p| (st.host(p), quick::size(st, p))).or_else(note);
+    // What hangs from the edge is like a small panel: only what is in its way moves.
+    let hangs = st.hangs();
+    let own = || hangs.then(|| (Isle::Pill, views::pill_size(st, fonts)));
+    let host = st.open.map(|p| (st.host(p), quick::size(st, p))).or_else(own);
+    // It is in the middle of the screen, and not of the strip.
+    let middle = hangs && host.is_some_and(|h| h.0 == Isle::Pill);
     let (mut form, gap, shift) = (0, st.cfg.gap.clamp(0, 40) as f32, st.shift());
+    let mut shoulder = if hangs { SHOULDER } else { 0.0 };
     loop {
+        let aside = |i: Isle| if i == Isle::Pill { shoulder } else { 0.0 };
         let mut all = strip::there(st, form);
         if let Some((h, _)) = host.filter(|h| !all.contains(&h.0)) {
             // Its pill has gone to make room, but the panel needs its place in the row.
             all = st.isles().into_iter().filter(|i| all.contains(i) || *i == h).collect();
         }
-        let sizes: Vec<(f32, f32)> = all
-            .iter()
-            .map(|i| {
-                if *i != Isle::Pill {
-                    (strip::width(st, fonts, *i, form), strip::H)
-                } else if host.is_some_and(|h| h.0 == Isle::Pill) {
-                    views::rest_size(st, fonts)
-                } else {
-                    views::pill_size(st, fonts)
-                }
-            })
-            .collect();
+        let size = |i: &Isle| match *i {
+            Isle::Pill if middle => views::rest_size(st, fonts),
+            Isle::Pill => views::pill_size(st, fonts),
+            i => (strip::width(st, fonts, i, form), strip::H),
+        };
+        let sizes: Vec<(f32, f32)> = all.iter().map(size).collect();
         let sum = |w: &[f32]| w.iter().sum::<f32>() + gap * (w.len() as f32 - 1.0);
-        let shut: Vec<f32> = sizes.iter().map(|s| s.0).collect();
         let at = host.and_then(|h| all.iter().position(|i| *i == h.0));
+        // With the room for shoulders, where there are some.
+        let shut: Vec<f32> = all.iter().zip(&sizes).map(|(i, s)| s.0 + if middle { 0.0 } else { 2.0 * aside(*i) }).collect();
         let mut wide = shut.clone();
-        if let (Some(at), Some((_, s))) = (at, host) {
-            wide[at] = s.0;
+        if let (Some(at), Some((h, s))) = (at, host) {
+            wide[at] = s.0 + 2.0 * aside(h);
         }
         let room = width - 2.0 * GAP;
-        if sum(&wide) > room && form < strip::LEAST {
+        // In the middle there has to be room at both sides of it.
+        let tight = |at: usize| sum(&wide[..=at]).max(sum(&wide[at..])) - wide[at] / 2.0 > room / 2.0;
+        if (sum(&wide) > room || at.is_some_and(|at| middle && tight(at))) && form < strip::LEAST {
             form += 1;
+            continue;
+        }
+        // On a small screen the others come closer, before one of them would be over its edge.
+        if sum(&wide) > room && shoulder > 0.0 {
+            shoulder = 0.0;
             continue;
         }
         // The strip as it is without a panel, in the middle.
         let mut x = ((width - sum(&shut)) / 2.0).round() + shift.0;
         let mut left: Vec<f32> = shut.iter().map(|w| (x, x += w + gap).0).collect();
         if let Some(at) = at {
-            left[at] = (left[at] + (shut[at] - wide[at]) / 2.0).round();
+            left[at] = if middle { (width - wide[at]) / 2.0 } else { (left[at] + (shut[at] - wide[at]) / 2.0).round() };
             for i in at + 1..all.len() {
                 left[i] = left[i].max(left[i - 1] + wide[i - 1] + gap);
             }
@@ -1061,10 +1115,11 @@ fn layout(st: &State, fonts: &Fonts, width: f32) -> (Form, Vec<(Isle, Rect)>) {
             left[i] = left[i].min(to - wide[i]);
             to = left[i] - gap;
         }
-        let margin = st.cfg.margin as f32 + shift.1;
-        let place = |i: usize| match host.filter(|_| at == Some(i)) {
-            Some((_, s)) => rect(left[i], margin, s.0, s.1),
-            None => rect(left[i], margin, wide[i], sizes[i].1),
+        let margin = st.cfg.margin as f32;
+        let place = |i: usize| {
+            let (w, h) = host.filter(|_| at == Some(i)).map_or(sizes[i], |h| h.1);
+            let down = if hangs && all[i] == Isle::Pill { 0.0 } else { shift.1 };
+            rect(left[i] + aside(all[i]), margin + down, w, h)
         };
         let row = all.iter().enumerate().map(|(i, id)| (*id, place(i))).collect();
         return (form, row);
@@ -1090,7 +1145,10 @@ fn key(st: &State, id: Isle, panel: Option<Panel>, form: Form) -> (u8, String) {
         Pill::Note(key) => (9, key.to_string()),
         Pill::Next(_, title) => (6, title),
         Pill::Level(crate::state::Level::Volume { .. }) => (7, String::new()),
-        Pill::Level(_) => (8, String::new()),
+        Pill::Level(crate::state::Level::Light(_)) => (8, String::new()),
+        Pill::Level(crate::state::Level::Mic { deaf }) => (10, deaf.to_string()),
+        Pill::Recording(_) => (11, String::new()),
+        Pill::Moment(m) => (12, m.key()),
     }
 }
 fn record(st: &State, fonts: &Fonts, id: Isle, panel: Option<Panel>, form: Form, size: (f32, f32)) -> Page {
@@ -1112,6 +1170,7 @@ fn record(st: &State, fonts: &Fonts, id: Isle, panel: Option<Panel>, form: Form,
     // Two forms of a pill that look the same are the same.
     let form = match id {
         Isle::Cpu | Isle::Memory => form.min(1),
+        Isle::Status if form > 5 => form,
         Isle::Start | Isle::Status => form.min(2) / 2,
         _ => 0,
     };
@@ -1189,7 +1248,9 @@ mod tests {
     use super::*;
     use crate::logic::store::Todo;
     use crate::render::busy;
+    use crate::sources::notes::{Face, Note};
     use crate::state::tests::{song, state};
+    use crate::state::{Level, Toast};
 
     const WIDE: f32 = 1440.0;
     fn scene(st: State, now: Instant) -> Scene {
@@ -1323,11 +1384,198 @@ mod tests {
         let mut st = state();
         busy(&mut st);
         let before = tidy(&st, 2560.0);
-        st.open = Some(Panel::Home);
+        st.open = Some(Panel::System);
         let after = tidy(&st, 2560.0);
-        let at = before.iter().position(|r| r.0 == Isle::Pill).unwrap();
+        let at = before.iter().position(|r| r.0 == Isle::Cpu).unwrap();
         assert!((before[at].1.cx() - after[at].1.cx()).abs() <= 1.0, "it grows where it is");
         assert!(after[at + 1].1.x > before[at + 1].1.x && after[at - 1].1.x < before[at - 1].1.x);
+    }
+    fn loud(value: f32) -> Level {
+        Level::Volume { value, muted: false }
+    }
+    fn toast() -> Toast {
+        Toast { title: "Time is up".into(), body: "10m".into(), until: Instant::now() + Duration::from_secs(60) }
+    }
+    #[test]
+    fn what_hangs_is_in_the_exact_middle() {
+        type Make = fn(&mut State);
+        let all: [(&str, Make); 10] = [
+            ("microphone", |st| st.show_level(Level::Mic { deaf: true })),
+            ("wifi", |st| st.show_lost("A network with a rather long name")),
+            ("volume", |st| st.show_level(loud(0.5))),
+            ("brightness", |st| st.show_level(Level::Light(0.5))),
+            ("timer", |st| st.toast = Some(toast())),
+            ("note", |st| drop(st.arrive(Note { live: Some(1), title: "Ann".into(), ..Default::default() }, Face::default()))),
+            ("home", |st| drop(st.act(Act::Toggle))),
+            ("clipboard", |st| drop(st.act(Act::Open(Panel::Clips)))),
+            ("windows", |st| st.open = Some(Panel::Windows)),
+            ("settings", |st| drop(st.act(Act::Open(Panel::Settings)))),
+        ];
+        for (name, make) in all {
+            for width in [1280.0, 1440.0, 1920.0, 2560.0] {
+                let mut st = state();
+                busy(&mut st);
+                // Nothing at the left and a lot at the right, and the other way round.
+                for order in [&["start", "apps", "cpu", "memory", "pill", "extras", "status"][..], &["pill", "apps", "extras", "status"], &["start", "apps", "cpu", "memory", "status", "pill"]] {
+                    st.cfg.order = order.iter().map(|i| i.to_string()).collect();
+                    (st.open, st.level, st.toast, st.cfg.shift) = (None, None, None, true);
+                    st.news.hush();
+                    // These need the most room.
+                    st.cfg.icons = "line".into();
+                    st.now = 5 * 180;
+                    make(&mut st);
+                    assert!(st.hangs(), "{name}");
+                    let row = tidy(&st, width);
+                    let at = row.iter().position(|r| r.0 == Isle::Pill).unwrap();
+                    let r = row[at].1;
+                    // The widest panel on a small screen, and every pill at one side of it: there even the clock alone is in the way.
+                    let most = if name == "settings" && width == 1280.0 && order.len() == 6 { 20.0 } else { 0.51 };
+                    assert!((r.cx() - width / 2.0).abs() < most, "{name} on {width}: {row:?}");
+                    assert_eq!(r.y, st.cfg.margin as f32);
+                    for (_, n) in row.iter().enumerate().filter(|(i, _)| *i != at).map(|x| x.1) {
+                        assert!(n.right() <= r.x - SHOULDER || n.x >= r.right() + SHOULDER, "{name}: room for the shoulders");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_timer_ends_while_another_panel_is_open() {
+        let mut st = state();
+        busy(&mut st);
+        for width in [1024.0, 1440.0, 2560.0] {
+            (st.open, st.toast) = (Some(Panel::Quick), Some(toast()));
+            let row = tidy(&st, width);
+            assert!(st.hangs() && row.iter().any(|r| r.0 == Isle::Pill && r.1.h == views::TOAST_H));
+            assert_eq!(st.host(Panel::Quick), Isle::Status);
+        }
+        let s = scene(st, Instant::now());
+        assert_eq!((item(&s, Isle::Pill).glass.target().hang, item(&s, Isle::Status).glass.target().hang), (1.0, 0.0));
+    }
+    #[test]
+    fn the_volume_fills_the_bowl_and_then_all_is_quiet() {
+        let now = Instant::now();
+        let after = |ms: u64| now + Duration::from_millis(ms);
+        let mut s = scene(state(), now);
+        let (before, bowl) = (item(&s, Isle::Pill).glass.target(), views::bowl_size(&s.st));
+        s.st.show_level(loud(0.4));
+        s.refresh(now);
+        let to = item(&s, Isle::Pill).glass.target();
+        assert_eq!((to.hang, to.rect.w, to.rect.h, before.rect.h), (1.0, bowl.0, bowl.1, views::PILL_H));
+        assert!(s.rim.value(now) == 0.0 && s.rim.target() == 0.4);
+        let mut t = now;
+        while s.alive(t) {
+            paint(&mut s, t);
+            t += Duration::from_millis(8);
+            assert!(t < after(3000), "it never comes to rest");
+        }
+        // Another press: it swells a little, even if nothing is left to be raised, and does not swing.
+        for v in [1.0, 1.0, 1.4] {
+            t += Duration::from_secs(4);
+            s.st.show_level(loud(v));
+            s.refresh(t);
+            let deep = |s: &Scene, ms: u64| item(s, Isle::Pill).glass.shape(t + Duration::from_millis(ms)).rect.h;
+            let most = (0..600).step_by(5).map(|ms| deep(&s, ms)).fold(0.0, f32::max);
+            assert!(s.alive(t) && most > bowl.1 + 1.0 && most < bowl.1 * 1.04 && deep(&s, 3000) == bowl.1, "{v}: {most}");
+            assert!((0..600).all(|ms| deep(&s, ms) >= bowl.1));
+            assert_eq!(s.rim.value(t + Duration::from_secs(3)), v);
+            s.refresh(t + Duration::from_secs(3));
+            assert!(!s.alive(t + Duration::from_secs(3)), "something else has changed, and that is no press");
+        }
+        s.st.level = None;
+        s.refresh(t);
+        assert_eq!(item(&s, Isle::Pill).glass.target(), before);
+    }
+    #[test]
+    fn what_has_happened_comes_and_goes_without_swinging() {
+        let now = Instant::now();
+        let mut s = scene(state(), now);
+        let rest = item(&s, Isle::Pill).glass.target();
+        s.st.copied();
+        s.refresh(now);
+        let to = item(&s, Isle::Pill).glass.target();
+        assert!(to.hang == 1.0 && to.rect.h > rest.rect.h && to.rect.bottom() + glass::REACH < low(&s.st));
+        let mut t = now;
+        while s.alive(t) {
+            assert!(item(&s, Isle::Pill).glass.shape(t).rect.h <= to.rect.h + 0.01, "it goes too far");
+            paint(&mut s, t);
+            t += Duration::from_millis(8);
+            assert!(t - now < Duration::from_secs(2), "it never comes to rest");
+        }
+        s.st.news.hush();
+        s.refresh(t);
+        assert_eq!(item(&s, Isle::Pill).glass.target(), rest);
+    }
+    #[test]
+    fn the_bowl_needs_no_taller_surface() {
+        let now = Instant::now();
+        let mut s = scene(state(), now);
+        let (low, bowl, mut deep) = (low(&s.st), views::bowl_size(&s.st).1, 0.0f32);
+        for ms in (0..3000).step_by(4) {
+            let t = now + Duration::from_millis(ms);
+            if ms % 32 == 0 {
+                s.st.show_level(loud(ms as f32 / 3000.0));
+                s.refresh(t);
+            }
+            deep = s.shapes(t).iter().chain(&s.targets()).map(|s| s.rect.bottom()).fold(deep, f32::max);
+        }
+        assert!(deep > bowl && deep + glass::REACH <= low, "{deep} {low}");
+    }
+    #[test]
+    fn without_animations_the_bowl_is_there_at_once() {
+        let now = Instant::now();
+        let mut st = state();
+        st.cfg.animations = false;
+        let mut s = scene(st, now);
+        for v in [0.3, 0.6] {
+            s.st.show_level(loud(v));
+            s.refresh(now);
+            assert!(!s.alive(now + Duration::from_millis(1)) && s.rim.value(now) == v);
+            assert_eq!(item(&s, Isle::Pill).glass.shape(now).hang, 1.0);
+        }
+    }
+    #[test]
+    fn corners_count_for_the_notch_and_not_for_the_bowl() {
+        let now = Instant::now();
+        let mut st = state();
+        st.cfg.corners = 0;
+        st.toast = Some(toast());
+        let mut s = scene(st, now);
+        assert_eq!(item(&s, Isle::Pill).glass.target().radius, 0.0);
+        s.st.show_level(loud(0.5));
+        s.refresh(now);
+        assert_eq!(item(&s, Isle::Pill).glass.target().radius, views::bowl_size(&s.st).0 / 2.0);
+    }
+    #[test]
+    fn the_edge_above_a_notification_belongs_to_it() {
+        let now = Instant::now();
+        let mut st = state();
+        st.arrive(Note { live: Some(1), title: "Ann".into(), ..Default::default() }, Face::default());
+        let key = st.deck.front().unwrap().key;
+        let mut s = scene(st, now);
+        s.moved(WIDE / 2.0, 0.0, now);
+        assert_eq!(s.over(), Some(Act::Note(key)));
+        // A pill at rest leaves the edge alone.
+        s.st.act(Act::NoteAway(key));
+        s.refresh(now);
+        s.moved(WIDE / 2.0, 1.0, now);
+        assert_eq!(s.over(), None);
+    }
+    #[test]
+    fn it_comes_out_of_the_line_and_goes_back() {
+        let now = Instant::now();
+        let mut st = state();
+        (st.cfg.hide, st.wide) = ("always".into(), WIDE);
+        let mut s = scene(st, now);
+        assert!(s.items.is_empty());
+        s.st.show_level(loud(0.5));
+        s.refresh(now);
+        let i = item(&s, Isle::Pill);
+        assert!(i.glass.shape(now).rect.h <= LINE.1 && i.glass.target().body().y == 0.0);
+        s.st.level = None;
+        let t = now + Duration::from_secs(3);
+        s.refresh(t);
+        assert!(item(&s, Isle::Pill).going() && item(&s, Isle::Pill).glass.target().rect == s.st.line());
     }
     #[test]
     fn a_pill_that_comes_and_one_that_goes() {

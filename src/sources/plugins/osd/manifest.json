@@ -4,7 +4,7 @@
   "name": "Volume and brightness in Hyprisle",
   "version": "1.0.0",
   "author": "Hyprisle",
-  "description": "Shows changes of the volume and the brightness in Hyprisle. Hyprisle switches this on and off by itself.",
+  "description": "Shows changes of the volume and the brightness in Hyprisle, and whether the microphone is on. Hyprisle switches this on and off by itself.",
   "kinds": [
     "panel"
   ],

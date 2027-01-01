@@ -48,7 +48,7 @@ impl State {
     /// Is there something to see, apart from the strip itself?
     fn speaks(&self) -> bool {
         let now = Instant::now();
-        self.open.is_some() || self.deck.front().is_some() || self.level.is_some_and(|l| now < l.1) || self.toast.as_ref().is_some_and(|t| now < t.until)
+        self.open.is_some() || self.deck.front().is_some() || self.level.is_some_and(|l| now < l.1) || self.toast.as_ref().is_some_and(|t| now < t.until) || self.moment().is_some()
     }
     pub fn resting(&self) -> bool {
         self.tucked() && !self.speaks()
@@ -59,7 +59,7 @@ impl State {
     }
     /// Has it to lie on top of a window that covers the screen?
     pub fn above(&self) -> bool {
-        let speaks = self.open.is_some() || self.deck.front().is_some() || self.level.is_some_and(|l| Instant::now() < l.1);
+        let speaks = self.open.is_some() || self.deck.front().is_some() || self.level.is_some_and(|l| Instant::now() < l.1) || self.moment().is_some();
         (self.desk.full || self.desk.cover == Cover::Full) && speaks || self.desk.cover == Cover::Full && self.listens()
     }
     /// The pills there are, in their order. The one in the middle is always there, everything else can be left out.
