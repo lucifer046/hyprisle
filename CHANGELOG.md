@@ -2,6 +2,11 @@
 
 Each version has a part here. What it says is shown in the settings of those who get the new version.
 
+## 0.2.6
+
+- The middle pill stays as wide as it is when the pointer comes to it while music plays. The keys appear inside of it
+- Only the dancing bars turn into the keys then. Before, the whole pill blinked
+
 ## 0.2.5
 
 - When you change the volume or the brightness, the middle pill melts into the edge of the screen and becomes a round bowl. The light on its rim shows how much it is, and the number is large. Beyond 100 % the rim is lit a second time in another colour. It grows with the width of your screen

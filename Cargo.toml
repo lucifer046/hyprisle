@@ -1,7 +1,7 @@
 [package]
 name = "hyprisle"
 description = "A strip of glass pills in place of the Omarchy top bar, for Hyprland"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2021"
 rust-version = "1.90"
 license = "GPL-3.0-only"
