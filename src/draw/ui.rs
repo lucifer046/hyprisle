@@ -66,6 +66,8 @@ pub struct Out {
     /// The frame around what is chosen in a list, and its corner radius. It glides from one row to the next.
     pub ring: Option<(Rect, f32)>,
     pub wave: Option<(Rect, Color)>,
+    /// From here to the right it is another under the pointer, and whether this is that one. What is left of it stays as it is.
+    pub turns: Option<(f32, bool)>,
     /// The level on the rim of the glass: how much, its colour, and that of what is beyond all of it.
     pub level: Option<(f32, Color, Color)>,
     /// Text fields: where the text begins, its place, its size.

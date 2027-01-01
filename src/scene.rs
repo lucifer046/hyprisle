@@ -15,6 +15,7 @@ use crate::logic::edit::{Move, TextBox};
 use crate::panels::strip::{self, Form};
 use crate::panels::{quick, views};
 use crate::state::{Act, Cmd, Effect, Field, Isle, Panel, Pill, Slide, State};
+use skia_safe::canvas::SaveLayerRec;
 use skia_safe::{BlendMode, Canvas, Image, Picture, PictureRecorder};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -82,6 +83,9 @@ struct Item {
     /// When the view came, and what was there before.
     came: Instant,
     old: Option<Page>,
+    /// The same view without the pointer on it, or with it, while one becomes the other, and how far that is.
+    other: Option<Page>,
+    turn: Animated,
     glow: Glow,
     blooms: Vec<Bloom>,
     /// How much of it there is: a pill that is new fades in, one that goes fades out.
@@ -100,6 +104,8 @@ impl Item {
             page,
             came: now.checked_sub(Duration::from_secs(1)).unwrap_or(now),
             old: None,
+            other: None,
+            turn: Animated::new(1.0),
             glow: Glow { at: [0.0; 5].map(Animated::new), alpha: Animated::new(0.0) },
             blooms: vec![],
             there: Animated::new(1.0),
@@ -111,7 +117,7 @@ impl Item {
         self.there.target() == 0.0
     }
     fn alive(&self, now: Instant, m: &Motion) -> bool {
-        let moves = self.glow.at.iter().chain([&self.glow.alpha, &self.there, &self.near]).chain(&self.ring);
+        let moves = self.glow.at.iter().chain([&self.glow.alpha, &self.there, &self.near, &self.turn]).chain(&self.ring);
         !self.glass.settled(now) || self.fading(now, m) < 1.0 || !self.blooms.is_empty() || moves.into_iter().any(|a| !a.settled(now))
     }
     /// How far the new view has come in.
@@ -314,6 +320,14 @@ impl Scene {
                 }
                 item.old = Some(old);
                 item.came = now;
+                item.other = None;
+                item.turn.set(1.0);
+            } else if old.out.turns.map(|t| t.1) != item.page.out.turns.map(|t| t.1) {
+                // It may turn back halfway.
+                let back = 1.0 - item.turn.value(now).clamp(0.0, 1.0);
+                item.other = Some(old);
+                item.turn.set(back);
+                item.turn.go(now, 1.0, self.motion.retreat());
             } else if *id == Isle::Apps {
                 let known = |c: &str| old.out.icons.iter().any(|i| i.class == c);
                 for i in item.page.out.icons.iter().filter(|i| !known(&i.class) && hops) {
@@ -397,6 +411,9 @@ impl Scene {
             if i.fading(now, &self.motion) >= 1.0 {
                 i.old = None;
             }
+            if i.turn.settled(now) {
+                i.other = None;
+            }
         }
         let light = self.light.value(now).clamp(0.0, 1.0);
         if light < 0.999 {
@@ -446,7 +463,9 @@ impl Scene {
                 }
             };
             let whole = |p: &Page, live: bool| {
-                let Some((_, col, over)) = p.out.level else { return self.page(c, i, p, place(p), now, live) };
+                let Some((_, col, over)) = p.out.level else {
+                    return if live { self.turning(c, i, place(p), now) } else { self.page(c, i, p, place(p), now, false) };
+                };
                 // The sign and the number grow with the bowl, or they would lie on its rim while it is still flat.
                 let k = s.rect.h / p.size.1;
                 c.save();
@@ -473,6 +492,30 @@ impl Scene {
         if there < 1.0 {
             canvas.restore();
         }
+    }
+    /// The view that is there. Where it is another under the pointer, one melts into the other, and nothing else moves.
+    fn turning(&self, c: &Canvas, i: &Item, at: (f32, f32), now: Instant) {
+        let (p, k) = (&i.page, i.turn.value(now).clamp(0.0, 1.0));
+        let Some((other, (x, _))) = i.other.as_ref().zip(p.out.turns) else { return self.page(c, i, p, at, now, true) };
+        let area = sk(rect(at.0 + x, at.1, p.size.0 - x, p.size.1));
+        c.save();
+        c.clip_rect(area, skia_safe::ClipOp::Difference, false);
+        self.page(c, i, p, at, now, true);
+        c.restore();
+        c.save();
+        c.clip_rect(area, None, false);
+        c.save_layer_alpha_f(area, 1.0);
+        c.save_layer_alpha_f(area, 1.0 - k);
+        self.page(c, i, other, at, now, false);
+        c.restore();
+        // Added up, so that what is the same in both is as bright as before all the way.
+        let mut sum = crate::draw::paint::ink(Color::WHITE.alpha(k));
+        sum.set_blend_mode(BlendMode::Plus);
+        c.save_layer(&SaveLayerRec::default().bounds(&area).paint(&sum));
+        self.page(c, i, p, at, now, true);
+        c.restore();
+        c.restore();
+        c.restore();
     }
     fn page(&self, c: &Canvas, i: &Item, p: &Page, at: (f32, f32), now: Instant, live: bool) {
         c.save();
@@ -1139,7 +1182,7 @@ fn key(st: &State, id: Isle, panel: Option<Panel>, form: Form) -> (u8, String) {
     }
     match st.pill() {
         Pill::Idle => (1, String::new()),
-        Pill::Media => (2 + st.over as u8, st.track.as_ref().map(|t| t.title.clone()).unwrap_or_default()),
+        Pill::Media => (2, st.track.as_ref().map(|t| t.title.clone()).unwrap_or_default()),
         Pill::Timer => (4, String::new()),
         Pill::Toast => (5, String::new()),
         Pill::Note(key) => (9, key.to_string()),
@@ -1360,6 +1403,46 @@ mod tests {
             assert!(s.items.iter().all(|i| i.old.is_none() && !i.going()));
             s.pointer = None;
             s.act(Act::Close, now);
+        }
+    }
+    #[test]
+    fn under_the_pointer_only_the_keys_of_the_music_change() {
+        let now = Instant::now();
+        let at = |ms: u64| now + Duration::from_millis(ms);
+        // From the cover to the end of the title, without the line of the time below them.
+        let words = |s: &mut Scene, r: Rect, now: Instant| {
+            let mut all = skia_safe::surfaces::raster_n32_premul((WIDE as i32, 60)).unwrap();
+            s.draw(all.canvas(), now);
+            let info = skia_safe::ImageInfo::new_n32_premul((60, 20), None);
+            let mut px = vec![0u8; 60 * 20 * 4];
+            assert!(all.read_pixels(&info, &mut px, 60 * 4, (r.x as i32 + 6, r.y as i32 + 4)));
+            px
+        };
+        // A layer may round otherwise.
+        let same = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1);
+        for keys in [false, true] {
+            let mut st = state();
+            st.play(Some(crate::state::Track { can_prev: keys, can_next: keys, ..song(true) }));
+            let mut s = scene(st, now);
+            let r = item(&s, Isle::Pill).glass.target().rect;
+            let before = words(&mut s, r, now);
+            assert!(before.iter().any(|b| *b != before[0]), "there is something to compare");
+            s.moved(r.x + 20.0, r.cy(), now);
+            assert!(s.alive(now), "the keys fade in");
+            for ms in [0, 30, 80, 120, 200, 3000] {
+                assert!(same(&words(&mut s, r, at(ms)), &before), "{keys}, after {ms} ms");
+            }
+            assert!(!s.alive(at(3000)));
+            s.left(at(3000));
+            for ms in [3000, 3080, 3200] {
+                assert!(same(&words(&mut s, r, at(ms)), &before), "{keys}, back after {ms} ms");
+            }
+            // Away again halfway: it goes on from what can be seen.
+            s.moved(r.x + 20.0, r.cy(), at(6000));
+            let seen = item(&s, Isle::Pill).turn.value(at(6060));
+            s.left(at(6060));
+            let now = item(&s, Isle::Pill).turn.value(at(6060));
+            assert!((0.1..0.9).contains(&seen) && (seen + now - 1.0).abs() < 0.01, "{seen}, {now}");
         }
     }
     #[test]

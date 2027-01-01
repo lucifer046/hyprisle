@@ -3,7 +3,7 @@ use crate::draw::color::Color;
 use crate::draw::{rect, Rect};
 use skia_safe::gradient::{shaders, Colors, Gradient, Interpolation};
 use skia_safe::textlayout::{FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextStyle as SkTextStyle};
-use skia_safe::{font_style::*, paint, Canvas, Color4f, Font, FontMgr, FontStyle, Image, Paint, PaintCap, PathBuilder, RRect, SamplingOptions, TileMode, Typeface};
+use skia_safe::{font_style::*, paint, BlendMode, Canvas, Color4f, Font, FontMgr, FontStyle, Image, Paint, PaintCap, PathBuilder, RRect, SamplingOptions, TileMode, Typeface};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -166,6 +166,9 @@ impl Fonts {
     }
 }
 
+/// So wide is the end of a text that fades out.
+pub const SOFT: f32 = 22.0;
+
 pub struct Painter<'a> {
     pub canvas: &'a Canvas,
     pub fonts: &'a Fonts,
@@ -296,6 +299,19 @@ impl Painter<'_> {
         let mut p = ink(col);
         p.set_style(paint::Style::Stroke).set_stroke_width(width).set_stroke_cap(PaintCap::Round).set_stroke_join(skia_safe::PaintJoin::Round);
         self.canvas.draw_path(&b.detach(), &p);
+    }
+    /// What is `w` wide and begins at the left of `a`. If it does not fit, it fades out towards the right end.
+    pub fn fading(&self, a: Rect, w: f32, draw: impl FnOnce()) {
+        if w <= a.w {
+            return draw();
+        }
+        self.canvas.save_layer_alpha_f(sk(a), 1.0);
+        self.canvas.clip_rect(sk(a), None, true);
+        draw();
+        let mut p = gradient(&[(0.0, Color::WHITE), (1.0, Color::WHITE.alpha(0.0))], (a.right() - SOFT, 0.0), (a.right(), 0.0));
+        p.set_blend_mode(BlendMode::DstIn);
+        self.canvas.draw_rect(sk(a), &p);
+        self.canvas.restore();
     }
     pub fn clipped(&self, a: Rect, draw: impl FnOnce()) {
         self.canvas.save();

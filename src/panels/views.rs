@@ -1,5 +1,5 @@
 //! The pill and the home panel.
-use crate::draw::paint::Fonts;
+use crate::draw::paint::{Fonts, SOFT};
 use crate::draw::signs::Sign;
 use crate::draw::ui::{Flow, Kind, List, Ui};
 use crate::draw::{rect, Rect};
@@ -20,6 +20,8 @@ const TITLE: f32 = 150.0;
 const PAD: f32 = 18.0;
 const MEDIA: f32 = 116.0;
 const TIMER: f32 = 52.0;
+/// So much of the title can always be read, also with all keys beside it.
+const WORDS_LEFT: f32 = 36.0;
 /// The list of things to do, with the field below it.
 const LIST: f32 = 150.0;
 const TODO: f32 = 36.0;
@@ -152,23 +154,36 @@ fn says(f: &mut Flow, st: &State, what: &Pill) {
             f.add(20.0, |ui, r| cover(ui, r.center(20.0, 20.0), 6.0));
             f.gap(8.0);
             // Side by side: there is no room for two lines.
-            let w = f.wide(&t.title, 12.5, 600).min(170.0);
-            f.add(w, |ui, r| ui.text(&t.title, r, 12.5, 600, c.text));
-            if !t.artist.is_empty() {
-                f.gap(7.0);
-                let w = f.wide(&t.artist, 12.0, 400).min(110.0);
-                f.add(w, |ui, r| ui.text(&t.artist, r, 12.0, 400, c.dim));
-            }
-            f.gap(12.0);
+            let title = f.wide(&t.title, 12.5, 600).min(170.0);
+            let artist = if t.artist.is_empty() { 0.0 } else { f.wide(&t.artist, 12.0, 400).min(110.0) };
+            let words = title + if artist > 0.0 { 7.0 + artist } else { 0.0 };
+            // Under the pointer the keys take the place of the bars, and the end of the words if they need more. The pill stays as
+            // wide as it is: otherwise it would move away from below the pointer.
+            let keys = [(t.can_prev, Sign::Prev, Cmd::Prev), (true, if t.playing { Sign::Pause } else { Sign::Play }, Cmd::Toggle), (t.can_next, Sign::Next, Cmd::Next)];
+            let keys: Vec<_> = keys.into_iter().filter(|k| k.0).collect();
+            const BARS: f32 = 12.0 + 24.0 + 13.0;
+            // One alone stands where the bars were.
+            let end = if keys.len() > 1 { 8.0 } else { 11.5 };
+            let more = (6.0 + 27.0 * keys.len() as f32 + end - BARS).max(0.0);
+            let room = words.max(WORDS_LEFT + more);
+            let seen = if st.over { room - more } else { room };
+            let from = f.x + room - more - if words > room - more { SOFT } else { 0.0 };
+            f.add(0.0, |ui, _| ui.out.turns = Some((from, st.over)));
+            f.add(seen, |ui, r| {
+                let p = ui.p;
+                p.fading(r, words, || {
+                    ui.text(&t.title, rect(r.x, r.y, title, r.h), 12.5, 600, c.text);
+                    ui.text(&t.artist, rect(r.x + title + 7.0, r.y, artist, r.h), 12.0, 400, c.dim);
+                });
+            });
             if st.over {
-                // Under the pointer the keys take the place of the bars.
-                f.gap(-6.0);
-                let keys = [(t.can_prev, Sign::Prev, Cmd::Prev), (true, if t.playing { Sign::Pause } else { Sign::Play }, Cmd::Toggle), (t.can_next, Sign::Next, Cmd::Next)];
-                for (_, glyph, cmd) in keys.into_iter().filter(|k| k.0) {
+                f.gap(BARS + more - 27.0 * keys.len() as f32 - end);
+                for (_, glyph, cmd) in keys {
                     f.add(27.0, |ui, r| ui.icon_button(r.center(24.0, 24.0), glyph, Act::Media(cmd)));
                 }
-                f.gap(8.0);
+                f.gap(end);
             } else {
+                f.gap(12.0);
                 f.add(24.0, |ui, r| ui.out.wave = Some((r.center(24.0, 14.0), st.music_color())));
                 f.gap(13.0);
             }
@@ -713,6 +728,7 @@ mod tests {
     use crate::draw::ui::Out;
     use crate::logic::store::{OwnEvent, Todo};
     use crate::state::tests::{song, state};
+    use crate::state::Track;
 
     fn draw(st: &State, (w, h): (f32, f32), view: impl FnOnce(&mut Ui)) -> Out {
         let fonts = Fonts::new("");
@@ -738,6 +754,22 @@ mod tests {
             assert!(h <= TALLEST);
             let (_, list, total) = out.lists[0];
             assert_eq!((list.h, total), (EVENTS as f32 * EVENT, 7.0 * EVENT), "a full day scrolls");
+        }
+    }
+    #[test]
+    fn the_pill_of_the_music_is_as_wide_under_the_pointer() {
+        let fonts = Fonts::new("");
+        for (prev, next) in [(false, false), (false, true), (true, false), (true, true)] {
+            for (title, artist) in [("Oh", ""), ("A Song", "Somebody"), ("A title that is far too long for a pill on the strip", "Somebody with a long name")] {
+                let mut st = state();
+                st.play(Some(Track { title: title.into(), artist: artist.into(), can_prev: prev, can_next: next, ..song(true) }));
+                let rest = pill_size(&st, &fonts);
+                st.hover(true);
+                assert_eq!(pill_size(&st, &fonts), rest, "{title}, {prev}, {next}");
+                let keys: Vec<Rect> = draw(&st, rest, draw_pill).spots.iter().filter(|s| matches!(s.act, Act::Media(_))).map(|s| s.r).collect();
+                assert_eq!(keys.len(), 1 + prev as usize + next as usize);
+                assert!(keys.iter().all(|k| k.x >= 34.0 + WORDS_LEFT && k.right() <= rest.0 - 8.0), "{keys:?} in {rest:?}");
+            }
         }
     }
     #[test]

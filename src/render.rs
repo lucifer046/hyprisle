@@ -179,11 +179,16 @@ pub fn all(dir: &Path, cfg: &Config, behind: Behind) -> std::io::Result<()> {
         }
     };
     type Make<'a> = (&'a str, &'a dyn Fn(&mut State));
-    let views: [Make; 76] = [
+    let views: [Make; 77] = [
         ("strip", &|_| {}),
         ("strip-music", &|st| music(st)),
         ("strip-music-keys", &|st| {
             music(st);
+            st.over = true;
+        }),
+        ("strip-music-key", &|st| {
+            music(st);
+            st.track.iter_mut().for_each(|t| (t.can_prev, t.can_next) = (false, false));
             st.over = true;
         }),
         ("strip-timer", &|st| st.timer = Some(Timer::new(754, true))),
